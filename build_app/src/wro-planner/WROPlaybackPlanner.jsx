@@ -69,6 +69,9 @@ import {
     flattenSectionsToWaypoints
 } from "./domain/pathCalculator";
 
+// Panel de Instrucciones: oculto en UI por ahora (código conservado para reactivar).
+const SHOW_INSTRUCTIONS_PANEL = false;
+
 export default function WROPlaybackPlanner() {
     // =========================================================================
     // STATE - Field & Display Settings
@@ -1424,7 +1427,8 @@ export default function WROPlaybackPlanner() {
                     </div>
                 </main>
 
-                {/* Right Panel - WAYPOINTS INSTRUCTIONS */}
+                {/* Right Panel - WAYPOINTS INSTRUCTIONS (oculto: SHOW_INSTRUCTIONS_PANEL) */}
+                {SHOW_INSTRUCTIONS_PANEL && (
                 <aside style={{ 
                     width: isWaypointsPanelCollapsed ? 48 : 320, 
                     flexShrink: 0, 
@@ -1443,6 +1447,7 @@ export default function WROPlaybackPlanner() {
                         setIsCollapsed={setIsWaypointsPanelCollapsed}
                     />
                 </aside>
+                )}
             </div>
 
             <OptionsPanel
