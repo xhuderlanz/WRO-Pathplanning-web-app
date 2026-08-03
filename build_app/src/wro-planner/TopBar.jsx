@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
-import { IconRuler, IconTarget, IconDownload, IconUpload } from "./icons";
+import { IconRuler, IconTarget, IconDownload, IconUpload, IconGithub } from "./icons";
 import useBreakpoint from "./hooks/useBreakpoint";
 import "./TopBar.css";
 
@@ -104,6 +104,20 @@ const TopBar = ({
     // Secondary controls for mobile menu
     const renderMobileMenuContent = () => (
         <>
+            {/* Snap 45° */}
+            <div className="topbar__group">
+                <span className="topbar__label">Snap</span>
+                <button
+                    type="button"
+                    onClick={withCloseMenu(() => setSnap45(prev => !prev))}
+                    className={`topbar__chip ${snap45 ? '' : 'topbar__chip--inactive'}`}
+                    title="Snap 45° (Q)"
+                    aria-pressed={snap45}
+                >
+                    {snap45 ? 'Snap 45° ON' : 'Snap 45° OFF'}
+                </button>
+            </div>
+
             {/* Direction */}
             <div className="topbar__group">
                 <span className="topbar__label">Dirección</span>
@@ -193,6 +207,21 @@ const TopBar = ({
                             Dibujar
                         </button>
                     </div>
+                </div>
+
+                <div className="topbar__divider"></div>
+
+                <div className="topbar__group">
+                    <span className="topbar__label">Snap</span>
+                    <button
+                        type="button"
+                        onClick={() => setSnap45(prev => !prev)}
+                        className={`topbar__chip ${snap45 ? '' : 'topbar__chip--inactive'}`}
+                        title="Snap 45° (Q)"
+                        aria-pressed={snap45}
+                    >
+                        {snap45 ? 'Snap 45° ON' : 'Snap 45° OFF'}
+                    </button>
                 </div>
 
                 {!isCollapsed && (
@@ -414,6 +443,18 @@ const TopBar = ({
                 <button onClick={() => setShowOptions(true)} className="topbar__options-btn">
                     Opciones
                 </button>
+
+                <a
+                    className="github-credit-btn"
+                    href="https://github.com/xhuderlanz"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="GitHub de xhuderlanz"
+                    aria-label="Abrir GitHub de xhuderlanz"
+                >
+                    <IconGithub />
+                    <span>xhuderlanz</span>
+                </a>
 
                 {/* Hamburger button (only in collapsed) */}
                 {isCollapsed && (

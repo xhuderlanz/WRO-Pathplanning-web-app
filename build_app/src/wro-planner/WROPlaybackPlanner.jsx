@@ -30,6 +30,7 @@ import ShortcutsModal from "./ShortcutsModal";
 import { usePlayback } from "./domain/playback";
 import {
     FIELD_PRESETS,
+    DEFAULT_FIELD_KEY,
     DEFAULT_GRID,
     DEFAULT_ROBOT,
     ZOOM_LIMITS,
@@ -60,8 +61,7 @@ import {
 } from "./domain/sections_stable";
 import {
     loadRobotConfig,
-    saveRobotConfig,
-    getDefaultRobotConfig
+    saveRobotConfig
 } from "./domain/robotConfigStorage";
 import {
     calculateRouteInstructions,
@@ -73,20 +73,22 @@ export default function WROPlaybackPlanner() {
     // =========================================================================
     // STATE - Field & Display Settings
     // =========================================================================
-    const [fieldKey, setFieldKey] = useState(FIELD_PRESETS[0].key);
+    const [fieldKey, setFieldKey] = useState(DEFAULT_FIELD_KEY);
     const [bgImage, setBgImage] = useState(null);
     const [bgOpacity, setBgOpacity] = useState(1);
     const [grid, setGrid] = useState({ ...DEFAULT_GRID });
 
+    const [savedRobotConfig] = useState(() => loadRobotConfig());
+
     // Initialize robot state with saved config if available
     const [robot, setRobot] = useState(() => {
-        const savedConfig = loadRobotConfig();
-        if (savedConfig) {
+        if (savedRobotConfig) {
             return {
                 ...DEFAULT_ROBOT,
-                length: savedConfig.length,
-                width: savedConfig.width,
-                wheelOffset: savedConfig.wheelOffset ?? DEFAULT_ROBOT.wheelOffset
+                length: savedRobotConfig.length,
+                width: savedRobotConfig.width,
+                wheelOffset: savedRobotConfig.wheelOffset ?? DEFAULT_ROBOT.wheelOffset,
+                color: savedRobotConfig.color ?? DEFAULT_ROBOT.color
             };
         }
         return { ...DEFAULT_ROBOT };
@@ -112,7 +114,11 @@ export default function WROPlaybackPlanner() {
     const [selectedSectionId, setSelectedSectionId] = useState(sections[0].id);
     const [expandedSections, setExpandedSections] = useState([sections[0].id]);
     // initialPose and sections.points store x,y in MM (tapete coords) so path keeps correct scale when canvas resizes
-    const [initialPose, setInitialPose] = useState({ x: 354, y: 354, theta: 0 });
+    const [initialPose, setInitialPose] = useState({
+        x: 354,
+        y: 354,
+        theta: savedRobotConfig?.initialTheta ?? 0
+    });
 
     // =========================================================================
     // STATE - Drawing & Interaction
@@ -237,6 +243,36 @@ export default function WROPlaybackPlanner() {
         return { sectionsPx, initialPosePx };
     }, [sections, initialPose, canvasBaseSize.width, canvasBaseSize.height]);
 
+    // Obstacles and missions in mm → px for current canvas (scale with layout like sections)
+    const obstaclesPx = useMemo(() => {
+        const cw = canvasBaseSize.width || 1;
+        const ch = canvasBaseSize.height || 1;
+        return obstacles.map(obs => {
+            const pos = mmToPxPoint(obs.x, obs.y, cw, ch);
+            return {
+                ...obs,
+                x: pos.x,
+                y: pos.y,
+                w: obs.w * cw / MAT_MM.w,
+                h: obs.h * ch / MAT_MM.h
+            };
+        });
+    }, [obstacles, canvasBaseSize.width, canvasBaseSize.height]);
+
+    const missionsPx = useMemo(() => {
+        const cw = canvasBaseSize.width || 1;
+        const ch = canvasBaseSize.height || 1;
+        return missions.map(m => {
+            const pos = mmToPxPoint(m.x, m.y, cw, ch);
+            return {
+                ...m,
+                x: pos.x,
+                y: pos.y,
+                size: m.size * cw / MAT_MM.w
+            };
+        });
+    }, [missions, canvasBaseSize.width, canvasBaseSize.height]);
+
     // =========================================================================
     // STATELESS ROUTE CALCULATION
     // 
@@ -323,8 +359,10 @@ export default function WROPlaybackPlanner() {
         const wps = routeData.waypoints;
         if (wps.length === 0) return 0;
         const last = wps[wps.length - 1];
-        return wps.length * 10000 + Math.floor((last?.x || 0) + (last?.y || 0));
-    }, [routeData.waypoints]);
+        return wps.length * 10000
+            + Math.floor((last?.x || 0) + (last?.y || 0))
+            + Math.round(initialPose.theta * 1000);
+    }, [routeData.waypoints, initialPose.theta]);
 
     useEffect(() => {
         // Skip on initial mount
@@ -671,6 +709,47 @@ export default function WROPlaybackPlanner() {
         return pxToMmSections(result, cw, ch);
     }, [canvasBaseSize.width, canvasBaseSize.height, initialPosePx, unitToPx, pxToUnit]);
 
+    /**
+     * Update the real initial pose and keep section actions synchronized.
+     * Accepts the same value/updater signature as a React state setter.
+     */
+    const handleInitialPoseChange = useCallback((update) => {
+        const nextPose = typeof update === 'function' ? update(initialPose) : update;
+        if (!nextPose) return;
+
+        if (isRunning) stopPlayback();
+
+        const cw = canvasBaseSize.width || 1;
+        const ch = canvasBaseSize.height || 1;
+        const positionPx = mmToPxPoint(nextPose.x, nextPose.y, cw, ch);
+        const nextPosePx = { ...nextPose, x: positionPx.x, y: positionPx.y };
+
+        setInitialPose(nextPose);
+        setSections(prev => {
+            if (!prev.some(section => section.points?.length)) return prev;
+            return recalcSectionsAndConvertToMm(prev, nextPosePx);
+        });
+
+        saveRobotConfig({
+            length: robot.length,
+            width: robot.width,
+            wheelOffset: robot.wheelOffset,
+            color: robot.color,
+            initialTheta: nextPose.theta
+        });
+    }, [
+        initialPose,
+        isRunning,
+        stopPlayback,
+        canvasBaseSize.width,
+        canvasBaseSize.height,
+        recalcSectionsAndConvertToMm,
+        robot.length,
+        robot.width,
+        robot.wheelOffset,
+        robot.color
+    ]);
+
     /** Update initialPose from canvas pixel coords (e.g. when user drags start pose). */
     const setInitialPoseFromPx = useCallback((posePx) => {
         const cw = canvasBaseSize.width || 1;
@@ -886,13 +965,18 @@ export default function WROPlaybackPlanner() {
     // =========================================================================
 
     const handleAddObstacle = useCallback(() => {
+        const cw = canvasBaseSize.width || 800;
+        const ch = canvasBaseSize.height || 387;
         const sizePx = unitToPx(20); // 20cm default size
+        const pos = pxToMmPoint(cw / 2, ch / 2, cw, ch);
+        const wMm = sizePx * MAT_MM.w / cw;
+        const hMm = sizePx * MAT_MM.h / ch;
         const newObstacle = {
             id: uid('obs'),
-            x: canvasBaseSize.width / 2,
-            y: canvasBaseSize.height / 2,
-            w: sizePx,
-            h: sizePx,
+            x: pos.x,
+            y: pos.y,
+            w: wMm,
+            h: hMm,
             color: '#f97316', // orange-500
             rotation: 0
         };
@@ -901,10 +985,21 @@ export default function WROPlaybackPlanner() {
     }, [canvasBaseSize, unitToPx]);
 
     const handleUpdateObstacle = useCallback((id, newProps) => {
-        setObstacles(prev => prev.map(obs =>
-            obs.id === id ? { ...obs, ...newProps } : obs
-        ));
-    }, []);
+        const cw = canvasBaseSize.width || 800;
+        const ch = canvasBaseSize.height || 387;
+        setObstacles(prev => prev.map(obs => {
+            if (obs.id !== id) return obs;
+            const updates = { ...newProps };
+            if (newProps.x !== undefined && newProps.y !== undefined) {
+                const pos = pxToMmPoint(newProps.x, newProps.y, cw, ch);
+                updates.x = pos.x;
+                updates.y = pos.y;
+            }
+            if (newProps.w !== undefined) updates.w = newProps.w * MAT_MM.w / cw;
+            if (newProps.h !== undefined) updates.h = newProps.h * MAT_MM.h / ch;
+            return { ...obs, ...updates };
+        }));
+    }, [canvasBaseSize.width, canvasBaseSize.height]);
 
     const handleDeleteObstacle = useCallback(() => {
         if (!selectedObstacleId) return;
@@ -926,7 +1021,8 @@ export default function WROPlaybackPlanner() {
     const handleExportObstacles = useCallback(() => {
         const data = {
             version: "1.0",
-            obstacles: obstacles
+            coordSystem: 'mm',
+            obstacles
         };
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -955,8 +1051,23 @@ export default function WROPlaybackPlanner() {
                     return;
                 }
 
-                // Set obstacles (replaces current ones as per user implication "recuperarlo instantáneamente")
-                setObstacles(data.obstacles);
+                if (data.coordSystem === 'mm') {
+                    setObstacles(data.obstacles);
+                } else {
+                    const cw = 800;
+                    const ch = Math.floor((800 * MAT_MM.h) / MAT_MM.w);
+                    const obstaclesMm = data.obstacles.map(obs => {
+                        const pos = pxToMmPoint(obs.x, obs.y, cw, ch);
+                        return {
+                            ...obs,
+                            x: pos.x,
+                            y: pos.y,
+                            w: obs.w * MAT_MM.w / cw,
+                            h: obs.h * MAT_MM.h / ch
+                        };
+                    });
+                    setObstacles(obstaclesMm);
+                }
 
                 // Select nothing
                 setSelectedObstacleId(null);
@@ -976,14 +1087,18 @@ export default function WROPlaybackPlanner() {
     // =========================================================================
 
     const handleAddMission = useCallback(() => {
+        const cw = canvasBaseSize.width || 800;
+        const ch = canvasBaseSize.height || 387;
         const sizePx = unitToPx(4); // 4cm default size
+        const pos = pxToMmPoint(cw / 2, ch / 2, cw, ch);
+        const sizeMm = sizePx * MAT_MM.w / cw;
         const colors = ['#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#f59e0b', '#14b8a6'];
         const colorIndex = Math.floor(Math.random() * colors.length);
         const newMission = {
             id: uid('mission'),
-            x: canvasBaseSize.width / 2,
-            y: canvasBaseSize.height / 2,
-            size: sizePx,
+            x: pos.x,
+            y: pos.y,
+            size: sizeMm,
             color: colors[colorIndex],
             shape: 'circle',
             label: `M${missions.length + 1}`,
@@ -997,10 +1112,20 @@ export default function WROPlaybackPlanner() {
     }, [canvasBaseSize, unitToPx, missions.length]);
 
     const handleUpdateMission = useCallback((id, newProps) => {
-        setMissions(prev => prev.map(m =>
-            m.id === id ? { ...m, ...newProps } : m
-        ));
-    }, []);
+        const cw = canvasBaseSize.width || 800;
+        const ch = canvasBaseSize.height || 387;
+        setMissions(prev => prev.map(m => {
+            if (m.id !== id) return m;
+            const updates = { ...newProps };
+            if (newProps.x !== undefined && newProps.y !== undefined) {
+                const pos = pxToMmPoint(newProps.x, newProps.y, cw, ch);
+                updates.x = pos.x;
+                updates.y = pos.y;
+            }
+            if (newProps.size !== undefined) updates.size = newProps.size * MAT_MM.w / cw;
+            return { ...m, ...updates };
+        }));
+    }, [canvasBaseSize.width, canvasBaseSize.height]);
 
     const handleDeleteMission = useCallback(() => {
         if (!selectedMissionId) return;
@@ -1021,7 +1146,8 @@ export default function WROPlaybackPlanner() {
             version: "1.0",
             type: "wro-missions",
             timestamp: Date.now(),
-            missions: missions
+            coordSystem: 'mm',
+            missions
         };
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -1045,8 +1171,24 @@ export default function WROPlaybackPlanner() {
                     return;
                 }
 
+                const missionsToNormalize = data.coordSystem === 'mm'
+                    ? data.missions
+                    : (() => {
+                        const cw = 800;
+                        const ch = Math.floor((800 * MAT_MM.h) / MAT_MM.w);
+                        return data.missions.map(m => {
+                            const pos = pxToMmPoint(m.x, m.y, cw, ch);
+                            return {
+                                ...m,
+                                x: pos.x,
+                                y: pos.y,
+                                size: typeof m.size === 'number' && m.size > 0 ? m.size * MAT_MM.w / cw : 40
+                            };
+                        });
+                    })();
+
                 // Validate and normalize each mission
-                const normalizedMissions = data.missions.map((m, index) => {
+                const normalizedMissions = missionsToNormalize.map((m, index) => {
                     // Validate required fields
                     if (typeof m.x !== 'number' || typeof m.y !== 'number') {
                         console.warn(`Mission ${index} missing position, using default`);
@@ -1207,7 +1349,7 @@ export default function WROPlaybackPlanner() {
                             setDragging={setDragging}
                             hoverNode={hoverNode}
                             // Obstacles
-                            obstacles={obstacles}
+                            obstacles={obstaclesPx}
                             onUpdateObstacle={handleUpdateObstacle}
                             selectedObstacleId={selectedObstacleId}
                             onSelectObstacle={handleSelectObstacle}
@@ -1216,7 +1358,7 @@ export default function WROPlaybackPlanner() {
                             preventCollisions={preventCollisions}
 
                             // Missions
-                            missions={missions}
+                            missions={missionsPx}
                             onUpdateMission={handleUpdateMission}
                             selectedMissionId={selectedMissionId}
                             onSelectMission={handleSelectMission}
@@ -1319,7 +1461,7 @@ export default function WROPlaybackPlanner() {
                 collisionPadding={collisionPadding}
                 setCollisionPadding={setCollisionPadding}
                 initialPose={initialPose}
-                setInitialPose={setInitialPose}
+                setInitialPose={handleInitialPoseChange}
                 handleBgUpload={handleBgUpload}
                 handleRobotImageUpload={handleRobotImageUpload}
                 setIsSettingOrigin={setIsSettingOrigin}
@@ -1341,16 +1483,21 @@ export default function WROPlaybackPlanner() {
                 robotConfig={{
                     length: robot.length,
                     width: robot.width,
-                    wheelOffset: robot.wheelOffset
+                    wheelOffset: robot.wheelOffset,
+                    headingDeg: initialPose.theta * RAD2DEG,
+                    color: robot.color
                 }}
                 onSave={(config) => {
+                    const initialTheta = config.headingDeg * DEG2RAD;
                     setRobot(r => ({
                         ...r,
                         length: config.length,
                         width: config.width,
-                        wheelOffset: config.wheelOffset
+                        wheelOffset: config.wheelOffset,
+                        color: config.color || r.color
                     }));
-                    saveRobotConfig(config);
+                    handleInitialPoseChange(pose => ({ ...pose, theta: initialTheta }));
+                    saveRobotConfig({ ...config, initialTheta, color: config.color });
                     setShowRobotModal(false);
                 }}
                 unit={unit}

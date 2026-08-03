@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { IconTarget } from "./icons";
 import { FIELD_PRESETS, DEG2RAD, RAD2DEG } from "./domain/constants";
+import { saveRobotConfig } from "./domain/robotConfigStorage";
 
 const OptionsPanel = ({
     showOptions, setShowOptions,
@@ -348,7 +349,20 @@ const OptionsPanel = ({
                                         type="color"
                                         className="option-field__control option-field__control--color"
                                         value={(robot.color || '#000000').slice(0, 7)}
-                                        onChange={e => setRobot(r => ({ ...r, color: e.target.value }))}
+                                        onChange={e => {
+                                            const color = e.target.value;
+                                            setRobot(r => {
+                                                const next = { ...r, color };
+                                                saveRobotConfig({
+                                                    length: next.length,
+                                                    width: next.width,
+                                                    wheelOffset: next.wheelOffset,
+                                                    color,
+                                                    initialTheta: initialPose.theta
+                                                });
+                                                return next;
+                                            });
+                                        }}
                                     />
                                 </label>
                                 <label className="option-field option-field--file">
@@ -360,8 +374,8 @@ const OptionsPanel = ({
                                     <span className="option-field__hint">Utiliza PNG con fondo transparente para mejores resultados.</span>
                                 </label>
                                 <div className="option-field option-field--range">
-                                    <div className="option-field__label">Rotación de imagen del robot</div>
-                                    <span className="option-field__hint">Ajusta la orientación de la imagen del robot personalizada.</span>
+                                    <div className="option-field__label">Ajuste visual de imagen personalizada</div>
+                                    <span className="option-field__hint">Solo corrige la imagen subida; no cambia la dirección real ni la ruta.</span>
                                     <div className="option-field__controls">
                                         <input
                                             type="range"
@@ -419,7 +433,7 @@ const OptionsPanel = ({
                     <section className="option-section">
                         <header className="option-section__header">
                             <h4 className="option-section__title">Posición inicial</h4>
-                            <p className="option-section__subtitle">Ajusta la ubicación inicial del robot en el plano.</p>
+                            <p className="option-section__subtitle">Ajusta la ubicación y la orientación real usada para dibujar, planificar y reproducir la ruta.</p>
                         </header>
                         <div className="option-card">
                             <div className="option-card__grid option-card__grid--three">
@@ -441,19 +455,43 @@ const OptionsPanel = ({
                                         onChange={e => setInitialPose(p => ({ ...p, y: Number(e.target.value) }))}
                                     />
                                 </label>
-                                <label className="option-field">
-                                    <span className="option-field__label">Ángulo (°)</span>
+                                <div className="option-field">
+                                    <label className="option-field__label" htmlFor="initial-heading-options">Orientación real (°)</label>
                                     <input
+                                        id="initial-heading-options"
                                         type="number"
                                         className="option-field__control"
                                         value={Math.round(initialPose.theta * RAD2DEG)}
                                         onChange={e => setInitialPose(p => ({ ...p, theta: Number(e.target.value) * DEG2RAD }))}
                                     />
-                                </label>
+                                    <div className="robot-heading-presets" aria-label="Orientaciones rápidas">
+                                        {[0, 90, 180, 270].map(angle => (
+                                            <button
+                                                key={angle}
+                                                type="button"
+                                                className={`robot-heading-preset${Math.round(initialPose.theta * RAD2DEG) === angle ? ' robot-heading-preset--active' : ''}`}
+                                                onClick={() => setInitialPose(p => ({ ...p, theta: angle * DEG2RAD }))}
+                                            >
+                                                {angle}°
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <span className="option-field__hint">0° derecha · 90° abajo · 180° izquierda · 270° arriba</span>
+                                </div>
                             </div>
                         </div>
                     </section>
                 </div>
+                <footer className="options-drawer__credits">
+                    <span>WRO Planner · Creado por </span>
+                    <a
+                        href="https://github.com/xhuderlanz"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        xhuderlanz
+                    </a>
+                </footer>
             </div>
         </div>
     );

@@ -1372,13 +1372,14 @@ const CanvasBoard = ({
         if (!robot) return; // Safety check
 
         const rawPoint = canvasPos(e, false);
+        const mmPoint = pxToMmPointForCanvas(rawPoint.x, rawPoint.y);
         setCursorGuide({
             x: rawPoint.x,
             y: rawPoint.y,
             screenX: e.clientX,
             screenY: e.clientY,
             visible: true,
-            label: `${Math.round(rawPoint.x)}, ${Math.round(rawPoint.y)}`
+            label: `${Math.round(mmPoint.x)}, ${Math.round(mmPoint.y)}`
         });
 
         if (!drawMode || !currentSection) {
