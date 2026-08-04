@@ -1237,8 +1237,8 @@ export default function WROPlaybackPlanner() {
     return (
         <div className="h-screen w-full bg-slate-100 flex flex-col overflow-hidden text-slate-800 font-sans selection:bg-indigo-100">
             {/* Header Area */}
-            <header className="shrink-0 px-6 pt-4 pb-2">
-                <div className="max-w-[1920px] mx-auto">
+            <header className="shrink-0 px-6 pt-4 pb-4 min-w-0 w-full overflow-hidden">
+                <div className="max-w-[1920px] mx-auto w-full min-w-0">
                     <TopBar
                         drawMode={drawMode}
                         setDrawMode={setDrawMode}
@@ -1278,7 +1278,7 @@ export default function WROPlaybackPlanner() {
             </header>
 
             {/* Main Content Area */}
-            <div className="flex-1 flex overflow-hidden px-6 pb-6 gap-6 max-w-[1920px] mx-auto w-full">
+            <div className="flex-1 flex overflow-hidden px-6 pb-6 gap-6 max-w-[1920px] mx-auto w-full min-w-0">
 
                 {/* Left Panel - SECTIONS */}
                 <aside style={{ 
@@ -1311,9 +1311,13 @@ export default function WROPlaybackPlanner() {
                 </aside>
 
                 {/* Center Panel - CANVAS */}
-                <main ref={containerRef} className="flex-1 bg-white rounded-3xl border border-slate-200 shadow-2xl relative overflow-hidden flex flex-col items-center justify-center bg-slate-50/50">
-                    <div className="absolute inset-0 z-0 flex items-center justify-center">
-                        <CanvasBoard
+                <main className="canvas-stage flex-1 relative overflow-hidden flex flex-col min-w-0">
+                    <div
+                        ref={containerRef}
+                        className="canvas-stage__frame relative w-full h-full overflow-hidden flex flex-col items-center justify-center"
+                    >
+                        <div className="absolute inset-0 z-0 flex items-center justify-center">
+                            <CanvasBoard
                             fieldKey={fieldKey}
                             bgImage={bgImage}
                             bgOpacity={bgOpacity}
@@ -1424,6 +1428,7 @@ export default function WROPlaybackPlanner() {
                         <div style={{ background: 'rgba(255,255,255,0.9)', padding: '0.35rem 0.75rem', borderRadius: 999, border: '1px solid rgba(148,163,184,0.3)', fontSize: '0.65rem', color: '#94a3b8' }}>
                             Tapete: 2362mm × 1143mm
                         </div>
+                    </div>
                     </div>
                 </main>
 
