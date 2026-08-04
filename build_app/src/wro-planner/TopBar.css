@@ -251,3 +251,16 @@
     flex: 1;
     width: auto;
 }
+
+.topbar__chip:disabled,
+.topbar__chip[disabled] {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.topbar__chip--icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}

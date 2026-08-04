@@ -16,3 +16,15 @@ export const IconGithub = (props) => (
         <path d="M12 2C6.477 2 2 6.586 2 12.253c0 4.53 2.865 8.367 6.839 9.722.5.094.683-.222.683-.492 0-.243-.01-1.052-.014-1.91-2.782.62-3.369-1.372-3.369-1.372-.455-1.18-1.11-1.494-1.11-1.494-.908-.637.069-.624.069-.624 1.004.072 1.532 1.057 1.532 1.057.892 1.566 2.341 1.114 2.91.852.091-.662.35-1.114.636-1.37-2.22-.26-4.555-1.14-4.555-5.074 0-1.12.39-2.037 1.029-2.754-.103-.26-.446-1.308.098-2.726 0 0 .84-.276 2.75 1.05A9.34 9.34 0 0 1 12 7.14a9.34 9.34 0 0 1 2.504.346c1.909-1.326 2.748-1.05 2.748-1.05.546 1.418.203 2.466.1 2.726.64.717 1.028 1.633 1.028 2.754 0 3.944-2.338 4.811-4.566 5.066.359.317.679.943.679 1.902 0 1.372-.012 2.478-.012 2.815 0 .273.18.592.688.491C19.138 20.616 22 16.78 22 12.253 22 6.586 17.523 2 12 2z" />
     </svg>
 );
+export const IconUndo = (props) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+        <path d="M3 7v6h6" />
+        <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6.7 2.9L3 13" />
+    </svg>
+);
+export const IconRedo = (props) => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+        <path d="M21 7v6h-6" />
+        <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6.7 2.9L21 13" />
+    </svg>
+);

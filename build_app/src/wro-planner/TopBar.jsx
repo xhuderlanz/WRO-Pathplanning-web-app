@@ -1,12 +1,23 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
-import { IconRuler, IconTarget, IconDownload, IconUpload, IconGithub } from "./icons";
+import { IconRuler, IconTarget, IconDownload, IconUpload, IconGithub, IconChevronLeft, IconChevronRight, IconUndo, IconRedo } from "./icons";
 import useBreakpoint from "./hooks/useBreakpoint";
+import PlaybackScrubber from "./PlaybackScrubber";
 import "./TopBar.css";
 
 const TopBar = ({
     drawMode, setDrawMode, snap45, setSnap45,
-    isRunning, isPaused, startMission, startMissionReverse, startSection, startSectionReverse,
-    pauseResume, stopPlayback, setShowOptions, rulerActive, handleRulerToggle,
+    isRunning, isPaused, playbackPhase = "idle",
+    startMission, startMissionReverse, startSection, startSectionReverse,
+    pauseResume, stopPlayback,
+    onStepPrev, onStepNext, onReturnToStart,
+    canStepPrev = false, canStepNext = false, canReturnToStart = false,
+    canUndo = false, canRedo = false, onUndo, onRedo,
+    scrubberValue = 0,
+    scrubberMax = 0,
+    onScrubberChange,
+    scrubberDisabled = true,
+    currentWaypointLabel = null,
+    setShowOptions, rulerActive, handleRulerToggle,
     reverseDrawing, onToggleReverse, referenceMode, onReferenceModeChange,
     zoom, onZoomIn, onZoomOut, onZoomReset, playbackSpeed, setPlaybackSpeed,
     onOpenShortcuts,
@@ -98,12 +109,104 @@ const TopBar = ({
     // Wrapper to close hamburger after action
     const withCloseMenu = useCallback((fn) => () => { fn(); closeHamburger(); }, [closeHamburger]);
 
+    const transportActive = isRunning || playbackPhase === "finished" || playbackPhase === "paused" || playbackPhase === "scrubbing";
+    const pauseEnabled = isRunning || playbackPhase === "paused" || playbackPhase === "scrubbing";
+    const resetEnabled = canReturnToStart || transportActive;
+
+    const renderScrubber = (compact = false) => (
+        <div className={`topbar__group${compact ? " topbar__group--scrubber-compact" : ""}`}>
+            <span className="topbar__label">Punto</span>
+            <div className="topbar__speed-control">
+                <PlaybackScrubber
+                    value={scrubberValue}
+                    max={scrubberMax}
+                    onChange={onScrubberChange}
+                    disabled={scrubberDisabled}
+                    currentWaypointLabel={currentWaypointLabel}
+                    variant="toolbar"
+                />
+            </div>
+        </div>
+    );
+
+    const renderTransportControls = (wrap = (fn) => fn) => (
+        <>
+            <button
+                type="button"
+                onClick={wrap(onStepPrev || (() => {}))}
+                disabled={!canStepPrev}
+                className={`topbar__control-btn ${!canStepPrev ? "topbar__control-btn--disabled" : ""}`}
+                title="Punto anterior"
+                aria-label="Punto anterior"
+            >
+                <IconChevronLeft style={{ width: 16, height: 16 }} />
+            </button>
+            <button
+                type="button"
+                onClick={wrap(pauseResume)}
+                disabled={!pauseEnabled}
+                className={`topbar__control-btn ${!pauseEnabled ? "topbar__control-btn--disabled" : "topbar__control-btn--pause"}`}
+                title={isPaused ? "Reanudar" : "Pausar"}
+            >
+                {isPaused || playbackPhase === "paused" || playbackPhase === "scrubbing" ? "▶" : "II"}
+            </button>
+            <button
+                type="button"
+                onClick={wrap(onStepNext || (() => {}))}
+                disabled={!canStepNext}
+                className={`topbar__control-btn ${!canStepNext ? "topbar__control-btn--disabled" : ""}`}
+                title="Punto siguiente"
+                aria-label="Punto siguiente"
+            >
+                <IconChevronRight style={{ width: 16, height: 16 }} />
+            </button>
+            <button
+                type="button"
+                onClick={wrap(onReturnToStart || stopPlayback)}
+                disabled={!resetEnabled}
+                className={`topbar__control-btn ${!resetEnabled ? "topbar__control-btn--disabled" : "topbar__control-btn--stop"}`}
+                title="Volver al inicio / Detener"
+                aria-label="Volver al inicio"
+            >
+                ■
+            </button>
+        </>
+    );
     const zoomLabel = Math.round(zoom * 100);
     const isCollapsed = breakpoint === 'collapsed';
 
     // Secondary controls for mobile menu
     const renderMobileMenuContent = () => (
         <>
+            {/* Undo / Redo */}
+            <div className="topbar__group">
+                <span className="topbar__label">Historial</span>
+                <div className="topbar__btn-group">
+                    <button
+                        type="button"
+                        onClick={withCloseMenu(() => onUndo?.())}
+                        className="topbar__chip"
+                        disabled={!canUndo}
+                        title="Deshacer (Ctrl+Z)"
+                        aria-label="Deshacer"
+                    >
+                        <IconUndo width={16} height={16} />
+                        <span>Deshacer</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={withCloseMenu(() => onRedo?.())}
+                        className="topbar__chip"
+                        disabled={!canRedo}
+                        title="Rehacer (Ctrl+Y)"
+                        aria-label="Rehacer"
+                    >
+                        <IconRedo width={16} height={16} />
+                        <span>Rehacer</span>
+                    </button>
+                </div>
+            </div>
+
             {/* Snap 45° */}
             <div className="topbar__group">
                 <span className="topbar__label">Snap</span>
@@ -165,22 +268,11 @@ const TopBar = ({
             <div className="topbar__group">
                 <span className="topbar__label">Control</span>
                 <div className="topbar__btn-group">
-                    <button
-                        onClick={withCloseMenu(pauseResume)}
-                        disabled={!isRunning}
-                        className={`topbar__control-btn ${!isRunning ? 'topbar__control-btn--disabled' : 'topbar__control-btn--pause'}`}
-                    >
-                        {isPaused ? '▶' : 'II'}
-                    </button>
-                    <button
-                        onClick={withCloseMenu(stopPlayback)}
-                        disabled={!isRunning}
-                        className={`topbar__control-btn ${!isRunning ? 'topbar__control-btn--disabled' : 'topbar__control-btn--stop'}`}
-                    >
-                        ■
-                    </button>
+                    {renderTransportControls(withCloseMenu)}
                 </div>
             </div>
+
+            {renderScrubber(true)}
 
             {/* Speed */}
             <div className="topbar__group">
@@ -198,6 +290,36 @@ const TopBar = ({
             <div className="topbar__shell">
                 {/* Row 1: editing tools */}
                 <div className="topbar__row topbar__row--edit">
+                    <div className="topbar__group">
+                        <span className="topbar__label">Historial</span>
+                        <div className="topbar__btn-group">
+                            <button
+                                type="button"
+                                onClick={() => onUndo?.()}
+                                className="topbar__chip topbar__chip--icon"
+                                disabled={!canUndo}
+                                title="Deshacer (Ctrl+Z)"
+                                aria-label="Deshacer"
+                            >
+                                <IconUndo width={16} height={16} />
+                                <span>Deshacer</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onRedo?.()}
+                                className="topbar__chip topbar__chip--icon"
+                                disabled={!canRedo}
+                                title="Rehacer (Ctrl+Y / Ctrl+Shift+Z)"
+                                aria-label="Rehacer"
+                            >
+                                <IconRedo width={16} height={16} />
+                                <span>Rehacer</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="topbar__divider"></div>
+
                     <div className="topbar__group">
                         <span className="topbar__label">Modo</span>
                         <div className="topbar__btn-group">
@@ -392,22 +514,13 @@ const TopBar = ({
                             <div className="topbar__group">
                                 <span className="topbar__label">Control</span>
                                 <div className="topbar__btn-group">
-                                    <button
-                                        onClick={pauseResume}
-                                        disabled={!isRunning}
-                                        className={`topbar__control-btn ${!isRunning ? 'topbar__control-btn--disabled' : 'topbar__control-btn--pause'}`}
-                                    >
-                                        {isPaused ? '▶' : 'II'}
-                                    </button>
-                                    <button
-                                        onClick={stopPlayback}
-                                        disabled={!isRunning}
-                                        className={`topbar__control-btn ${!isRunning ? 'topbar__control-btn--disabled' : 'topbar__control-btn--stop'}`}
-                                    >
-                                        ■
-                                    </button>
+                                    {renderTransportControls((fn) => fn)}
                                 </div>
                             </div>
+
+                            <div className="topbar__divider"></div>
+
+                            {renderScrubber(false)}
 
                             <div className="topbar__divider"></div>
 

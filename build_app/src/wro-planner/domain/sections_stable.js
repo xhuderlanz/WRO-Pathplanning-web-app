@@ -49,7 +49,7 @@ export const recalcSectionsFromPointsStable = ({ sections, initialPose, unitToPx
         const mergedPoints = originalPoints.map((p, i) => {
             const calcP = calculatedPoints[i];
             return {
-                ...p, // Keep original X, Y, reverse, reference
+                ...p, // Keep original X, Y, reverse, reference, id, label, displayName
                 heading: calcP ? calcP.heading : p.heading // Update heading
             };
         });
@@ -104,7 +104,7 @@ export const recalcSectionFromPointsStable = ({ section, sections, initialPose, 
     const mergedPoints = section.points.map((p, i) => {
         const calcP = calculatedPoints[i];
         return {
-            ...p,
+            ...p, // Keep original fields including id, label, displayName
             heading: calcP ? calcP.heading : p.heading
         };
     });

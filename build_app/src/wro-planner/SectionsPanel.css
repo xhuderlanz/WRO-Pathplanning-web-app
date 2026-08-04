@@ -147,14 +147,28 @@
 }
 
 .action-item__drag span {
-    font-size: 0.5rem !important;
-    min-width: 8px !important;
-    margin-right: 1px !important;
+    font-size: 0.85rem !important;
+    font-weight: 700 !important;
+    color: #64748b !important;
+    min-width: 1.1rem !important;
+    margin-right: 2px !important;
+    line-height: 1.2;
 }
 
 .action-item__drag svg {
     width: 10px !important;
     height: 10px !important;
+}
+
+.action-item__segment {
+    font-size: 0.65rem;
+    padding: 0.15rem 0.35rem;
+    background: rgba(99, 102, 241, 0.08);
+    color: #6366f1;
+    border-radius: 0.25rem;
+    font-weight: 600;
+    white-space: nowrap;
+    line-height: 1.2;
 }
 
 .action-item__type {

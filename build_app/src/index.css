@@ -15,10 +15,17 @@
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.12);
   --shadow-xl: 0 20px 60px rgba(0, 0, 0, 0.15);
+  /* Font scale (v1.0.4) - applied to html element */
+  --app-font-scale: 1;
 }
 
 /* Reset / basicos */
-html,
+html {
+  height: 100%;
+  /* Font scale applied at html level (v1.0.4) */
+  font-size: calc(16px * var(--app-font-scale));
+}
+
 body,
 #root {
   height: 100%;

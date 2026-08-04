@@ -15,8 +15,9 @@ Aplicación web/escritorio para diseñar y simular rutas de robots sobre tapetes
 
 - **Tapetes oficiales WRO 2025/2026:** Junior, Elementary, RoboSports Double Tennis y tapete personalizado (imagen de fondo).
 - **Edición visual de la ruta:** Waypoints en un canvas con arrastre, reversa por tramo y referencia centro/punta del robot.
+- **Deshacer / Rehacer:** Historial de ruta y pose inicial (botones y atajos `Ctrl+Z` / `Ctrl+Y`), con gestos continuos agrupados en un solo paso.
 - **Cálculo automático de instrucciones:** Giros (grados) y avances (cm o mm) listos para trasladar al código del robot.
-- **Simulación (playback):** Reproducción de la misión completa o por sección, en sentido normal o inverso.
+- **Simulación (playback):** Reproducción de la misión completa o por sección, en sentido normal o inverso. Conserva la pose final, permite paso a paso por punto, scrubber de inspección y pausa automática configurable.
 - **Obstáculos y colisiones:** Rectángulos con posición, tamaño y rotación; detección opcional de colisión con la ruta (margen configurable).
 - **Marcadores de misión:** Objetivos y zonas con formas y etiquetas.
 - **Exportación e importación:** Misión completa, obstáculos y marcadores en JSON con `coordSystem: "mm"` y tapete 2362×1143 mm para integración con otras herramientas.
@@ -29,7 +30,7 @@ La aplicación es **frontend-only**: no requiere servidor ni base de datos; todo
 
 ### Cómo abrir
 
-1. Descarga el instalador `WRO-Planner-Setup-1.0.0.exe` (te lo comparte quien genera la app).
+1. Descarga el instalador `WRO-Planner-Setup-1.0.5.exe` (te lo comparte quien genera la app).
 2. Haz **doble clic** en el instalador.
 3. Si Windows SmartScreen muestra una advertencia (“Windows protegió tu PC”), pulsa **Más información** → **Ejecutar de todas formas**. Esto es normal en instaladores sin firma digital de pago.
 4. Al terminar la instalación, abre **WRO Planner** desde el acceso directo del escritorio o el menú Inicio.
@@ -56,7 +57,7 @@ npm run package:windows
 Eso genera el build de producción y el instalador en:
 
 ```
-build_app/release/WRO-Planner-Setup-1.0.0.exe
+build_app/release/WRO-Planner-Setup-1.0.5.exe
 ```
 
 > **Nota:** el empaquetado temporal se hace en `%TEMP%` para evitar bloqueos de OneDrive y luego se copia el `.exe` a `build_app/release/`.

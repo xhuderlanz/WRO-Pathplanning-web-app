@@ -3,6 +3,19 @@ import { DEG2RAD, RAD2DEG, SNAP_45_BASE_ANGLES } from "./domain/constants";
 import { normalizeAngle, getReferencePoint, getLastPoseOfSection, projectPointWithReference, computePoseUpToSection } from "./domain/geometry";
 import { checkIntersection, isPointInside, checkPathCollision, checkRotationCollision } from "./domain/collision";
 
+// Función para convertir índice numérico a letra (A, B, C... Z, AA, AB, etc.)
+const indexToLetter = (index) => {
+    let result = '';
+    let num = index;
+    
+    while (num >= 0) {
+        result = String.fromCharCode(65 + (num % 26)) + result;
+        num = Math.floor(num / 26) - 1;
+    }
+    
+    return result;
+};
+
 const CanvasBoard = ({
     fieldKey,
     bgImage,
@@ -19,7 +32,12 @@ const CanvasBoard = ({
     setSelectedSectionId,
     initialPose,
     playPose,
+    displayPose = null,
     isRunning,
+    showPlaybackOverlay = false,
+    playbackPhase = "idle",
+    currentWaypointIndex = 0,
+    totalWaypoints = 0,
     drawMode,
     setDrawMode,
     rulerActive,
@@ -89,6 +107,10 @@ const CanvasBoard = ({
     onSelectMission,
     onUpdateMission,
     onDeleteMission,
+    // History transaction hooks (optional; no-ops if parent does not wire them)
+    beginTransaction = () => {},
+    commitTransaction = () => {},
+    cancelTransaction: _cancelTransaction = () => {},
 }) => {
     const canvasRef = useRef(null);
     const containerRef = useRef(null);
@@ -876,14 +898,21 @@ const CanvasBoard = ({
                         ctx.restore();
                     }
 
-                    // Draw point order number
+                    // Draw point label (S{section}-{letter})
                     ctx.save();
                     ctx.fillStyle = '#1e293b';
                     ctx.font = 'bold 11px sans-serif';
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
                     const bgPadding = 3;
-                    const textMetrics = ctx.measureText((i + 1).toString());
+                    
+                    // Calculate section number and letter
+                    const sectionIndex = sections.findIndex(sec => sec.id === s.id);
+                    const sectionNum = sectionIndex + 1;
+                    const letter = indexToLetter(i);
+                    const pointLabel = `S${sectionNum}-${letter}`;
+                    
+                    const textMetrics = ctx.measureText(pointLabel);
                     const textWidth = textMetrics.width;
                     const textX = p.x + 12;
                     const textY = p.y - 12;
@@ -892,7 +921,7 @@ const CanvasBoard = ({
                     ctx.fillRect(textX - textWidth / 2 - bgPadding, textY - 6, textWidth + bgPadding * 2, 12);
 
                     ctx.fillStyle = '#1e293b';
-                    ctx.fillText((i + 1).toString(), textX, textY);
+                    ctx.fillText(pointLabel, textX, textY);
                     ctx.restore();
                 });
             }
@@ -967,24 +996,32 @@ const CanvasBoard = ({
             }
         }
 
-        // Robot
-        if (isRunning) {
-            drawRobot(ctx, playPose, false, true);
-            // Action overlay
+        // Robot — show animated/inspected pose whenever playback is active (not only while running)
+        const overlayActive = showPlaybackOverlay || isRunning;
+        const robotPose = overlayActive && displayPose
+            ? displayPose
+            : overlayActive
+                ? playPose
+                : initialPose;
+
+        if (overlayActive) {
+            drawRobot(ctx, robotPose, false, true);
             if (actionCursorRef.current && actionCursorRef.current.list.length > 0) {
                 const ac = actionCursorRef.current;
                 const total = ac.list.length;
                 const current = Math.min(ac.idx + 1, total);
+                const wpLabel = totalWaypoints > 0
+                    ? ` · Punto ${currentWaypointIndex}/${totalWaypoints}`
+                    : "";
                 ctx.save();
-                ctx.fillStyle = 'rgba(0,0,0,0.7)';
-                ctx.fillRect(5, 5, 120, 20);
-                ctx.fillStyle = '#fff';
-                ctx.font = '12px sans-serif';
-                ctx.fillText(`Acción ${current}/${total}`, 10, 18);
+                ctx.fillStyle = "rgba(0,0,0,0.7)";
+                ctx.fillRect(5, 5, 200, 20);
+                ctx.fillStyle = "#fff";
+                ctx.font = "12px sans-serif";
+                ctx.fillText(`Acción ${current}/${total}${wpLabel}`, 10, 18);
                 ctx.restore();
             }
         } else {
-            // Draw robot at initial pose when not running
             drawRobot(ctx, initialPose, false, true);
         }
 
@@ -1030,7 +1067,7 @@ const CanvasBoard = ({
             ctx.restore();
         }
 
-    }, [bgImage, bgOpacity, grid, unitToPx, sections, selectedSectionId, drawMode, hoverNode, ghost, isRunning, playPose, robot, robotImgObj, actionCursorRef, initialPose, drawRobot, rulerActive, rulerPoints, pxToUnit, unit, cursorGuide, calculatedPathSegments, dragging, cursorGuideColor, cursorGuideLineWidth, selectedNode, obstacles, selectedObstacleId, missions, selectedMissionId]);
+    }, [bgImage, bgOpacity, grid, unitToPx, sections, selectedSectionId, drawMode, hoverNode, ghost, isRunning, playPose, displayPose, showPlaybackOverlay, playbackPhase, currentWaypointIndex, totalWaypoints, robot, robotImgObj, actionCursorRef, initialPose, drawRobot, rulerActive, rulerPoints, pxToUnit, unit, cursorGuide, calculatedPathSegments, dragging, cursorGuideColor, cursorGuideLineWidth, selectedNode, obstacles, selectedObstacleId, missions, selectedMissionId]);
 
     useEffect(() => {
         const cvs = canvasRef.current;
@@ -1133,6 +1170,7 @@ const CanvasBoard = ({
                 return;
             }
             rightPressActiveRef.current = true;
+            beginTransaction('erase');
             removeLastPointFromCurrentSection();
             clearInterval(rightEraseTimerRef.current);
             rightEraseTimerRef.current = window.setInterval(() => {
@@ -1155,6 +1193,7 @@ const CanvasBoard = ({
             const basePose = currentSection.points.length
                 ? getLastPoseOfSection(currentSection, sections, initialPose, unitToPx)
                 : computePoseUpToSection(sections, initialPose, currentSection.id, unitToPx);
+            beginTransaction('draw');
             drawSessionRef.current = {
                 active: true,
                 lastPoint: { x: basePose.x, y: basePose.y, heading: basePose.theta },
@@ -1244,6 +1283,7 @@ const CanvasBoard = ({
 
             // 1. Check if clicking on initial pose
             if (Math.hypot(initialPose.x - pSnap.x, initialPose.y - pSnap.y) <= 10) {
+                beginTransaction('drag-start');
                 setDraggingStart(true);
                 // Also deselect obstacle and mission if any
                 if (onSelectObstacle) onSelectObstacle(null);
@@ -1267,6 +1307,7 @@ const CanvasBoard = ({
 
                     // Also set as dragging if it's the current section
                     if (section.id === currentSection?.id) {
+                        beginTransaction('drag-waypoint');
                         setDragging({ active: true, sectionId: section.id, index: idx });
                     } else {
                         // Switch to that section
@@ -1340,6 +1381,7 @@ const CanvasBoard = ({
                     }
                 }
 
+                // Discrete insert = one history step via setSections (no transaction)
                 setSections(prev => {
                     const modified = prev.map(s => {
                         if (s.id !== currentSection.id) return s;
@@ -1350,7 +1392,8 @@ const CanvasBoard = ({
                     return recalcSectionsAndConvertToMm(modified);
                 });
 
-                // Select the newly created point
+                // Select the newly created point; subsequent drag is a separate txn
+                beginTransaction('drag-waypoint');
                 setDragging({ active: true, sectionId: currentSection.id, index: index + 1 });
                 return;
             }
@@ -1495,6 +1538,21 @@ const CanvasBoard = ({
         if (!drawMode && currentSection) {
             const idx = hitTestNode(currentSection.points, p, 8);
             setHoverNode(idx > -1 ? { sectionId: currentSection.id, index: idx } : { sectionId: null, index: -1 });
+            
+            // Update cursor guide with node label if hovering over a node
+            if (idx > -1) {
+                const sectionIndex = sections.findIndex(sec => sec.id === currentSection.id);
+                const sectionNum = sectionIndex + 1;
+                const letter = indexToLetter(idx);
+                const pointLabel = `S${sectionNum}-${letter}`;
+                const point = currentSection.points[idx];
+                const fullLabel = point.displayName ? `${pointLabel} · ${point.displayName}` : pointLabel;
+                
+                setCursorGuide(prev => ({
+                    ...prev,
+                    label: fullLabel
+                }));
+            }
             return;
         }
 
@@ -1614,11 +1672,33 @@ const CanvasBoard = ({
         if (isPanningRef.current) {
             isPanningRef.current = false;
         }
+        const wasErasing = rightPressActiveRef.current || Boolean(rightEraseTimerRef.current);
+        const wasDraggingStart = draggingStart;
+        const wasDraggingWaypoint = dragging.active;
+        const wasDrawing = drawSessionRef.current.active;
+
         rightPressActiveRef.current = false;
         if (rightEraseTimerRef.current) {
             clearInterval(rightEraseTimerRef.current);
             rightEraseTimerRef.current = null;
         }
+
+        setDraggingStart(false);
+        // Do NOT clear dragging here to allow selection for deletion
+        // Only stop the "active" dragging (movement)
+        setDragging(prev => ({ ...prev, active: false }));
+
+        if (drawSessionRef.current.active) {
+            drawSessionRef.current = { active: false, lastPoint: null, addedDuringDrag: drawSessionRef.current.addedDuringDrag };
+        }
+        drawThrottleRef.current.lastAutoAddTs = 0;
+        setGhost(prev => (prev.active ? { ...prev, active: false } : prev));
+
+        // Commit any open continuous-edit transaction as one undo step
+        if (wasErasing || wasDraggingStart || wasDraggingWaypoint || wasDrawing) {
+            commitTransaction();
+        }
+
         if (rulerActive) {
             setIsDraggingRuler(false);
             return;
@@ -1633,17 +1713,6 @@ const CanvasBoard = ({
             setMissionMode('none');
             setActiveMissionId(null);
         }
-
-        setDraggingStart(false);
-        // Do NOT clear dragging here to allow selection for deletion
-        // Only stop the "active" dragging (movement)
-        setDragging(prev => ({ ...prev, active: false }));
-
-        if (drawSessionRef.current.active) {
-            drawSessionRef.current = { active: false, lastPoint: null, addedDuringDrag: drawSessionRef.current.addedDuringDrag };
-        }
-        drawThrottleRef.current.lastAutoAddTs = 0;
-        setGhost(prev => (prev.active ? { ...prev, active: false } : prev));
     };
 
     const onCanvasLeave = () => {
@@ -1714,6 +1783,7 @@ const CanvasBoard = ({
                 onPointerDown={onCanvasDown}
                 onPointerMove={onCanvasMove}
                 onPointerUp={onCanvasUp}
+                onPointerCancel={onCanvasUp}
                 onPointerLeave={onCanvasLeave}
                 onClick={onCanvasClick}
             />

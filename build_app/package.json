@@ -1,7 +1,7 @@
 {
   "name": "wro-planner",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.5",
   "description": "Planificador de misiones y rutas para robots WRO",
   "author": "xhuderlanz",
   "type": "module",
@@ -11,7 +11,9 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "package:windows": "npm run build && node scripts/package-windows.mjs"
+    "package:windows": "npm run build && node scripts/package-windows.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "react": "^19.1.1",
@@ -32,7 +34,8 @@
     "globals": "^16.4.0",
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.13",
-    "vite": "npm:rolldown-vite@7.1.12"
+    "vite": "npm:rolldown-vite@7.1.12",
+    "vitest": "3.2.7"
   },
   "overrides": {
     "vite": "npm:rolldown-vite@7.1.12"

@@ -105,6 +105,9 @@ Cada waypoint está en **mm** en el tapete.
 
 ```json
 {
+  "id": "wp_abc123",
+  "label": "S1-A",
+  "displayName": "Base",
   "x": 500,
   "y": 400,
   "reverse": false,
@@ -115,6 +118,9 @@ Cada waypoint está en **mm** en el tapete.
 
 | Campo      | Tipo    | Descripción |
 |------------|---------|-------------|
+| `id`       | string  | Identificador único del punto (desde v1.0.4; se genera si falta). |
+| `label`    | string  | Etiqueta automática del punto: `S{sección}-{letra}` (desde v1.0.4; se genera si falta). |
+| `displayName` | string | Alias opcional del punto, mostrado como "S1-A · Base" (desde v1.0.4; opcional). |
 | `x`, `y`   | number  | Posición en **mm** (rango X: 0–2362, Y: 0–1143). |
 | `reverse`  | boolean | Si el tramo hasta este punto se recorre en reversa. |
 | `reference`| string  | Punto de referencia del robot: `"center"` o `"tip"`. |

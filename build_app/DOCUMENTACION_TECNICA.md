@@ -198,9 +198,9 @@ No hay base de datos; la persistencia es por archivos JSON descargados/subidos.
 
 ## 7. Limitaciones y trabajo futuro
 
-**Limitaciones actuales:** No hay control del robot ni planificación automática que evite obstáculos; la ruta la define íntegramente el usuario. El formato y los presets están orientados a WRO 2025. La detección de colisiones no reordena ni modifica la ruta por sí sola. No hay historial de deshacer/rehacer explícito en el código revisado.
+**Limitaciones actuales:** No hay control del robot ni planificación automática que evite obstáculos; la ruta la define íntegramente el usuario. El formato y los presets están orientados a WRO 2025/2026. La detección de colisiones no reordena ni modifica la ruta por sí sola. El historial de deshacer/rehacer cubre ruta y pose inicial, no obstáculos, marcadores ni preferencias visuales.
 
-**Mejoras planificadas o posibles:** Añadir deshacer/rehacer; soporte para más temporadas o tapetes; planificación automática (por ejemplo A* o variantes) con evitación de obstáculos; exportación directa a código (p. ej. Python para LEGO Education); modo "solo lectura" para jurado; y optimización para pantallas táctiles o tablets.
+**Mejoras planificadas o posibles:** Soporte para más temporadas o tapetes; planificación automática (por ejemplo A* o variantes) con evitación de obstáculos; exportación directa a código (p. ej. Python para LEGO Education); modo "solo lectura" para jurado; y optimización para pantallas táctiles o tablets.
 
 ---
 
