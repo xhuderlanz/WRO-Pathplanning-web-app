@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import RobotSizePreview from "./RobotSizePreview";
 
 /**
- * Modal for configuring robot dimensions.
+ * Modal for configuring robot dimensions, heading and color.
  * Uses internal draft state - only applies changes on save.
  */
 const RobotSizeModal = ({ isOpen, robotConfig, onSave, unit = 'cm' }) => {
@@ -10,7 +10,9 @@ const RobotSizeModal = ({ isOpen, robotConfig, onSave, unit = 'cm' }) => {
     const [draft, setDraft] = useState({
         length: robotConfig?.length ?? 20,
         width: robotConfig?.width ?? 18,
-        wheelOffset: robotConfig?.wheelOffset ?? 10
+        wheelOffset: robotConfig?.wheelOffset ?? 10,
+        headingDeg: robotConfig?.headingDeg ?? 0,
+        color: robotConfig?.color ?? '#0ea5e9'
     });
 
     // Sync draft with robotConfig when modal opens
@@ -19,7 +21,9 @@ const RobotSizeModal = ({ isOpen, robotConfig, onSave, unit = 'cm' }) => {
             setDraft({
                 length: robotConfig.length ?? 20,
                 width: robotConfig.width ?? 18,
-                wheelOffset: robotConfig.wheelOffset ?? 10
+                wheelOffset: robotConfig.wheelOffset ?? 10,
+                headingDeg: robotConfig.headingDeg ?? 0,
+                color: robotConfig.color ?? '#0ea5e9'
             });
         }
     }, [isOpen, robotConfig]);
@@ -48,12 +52,22 @@ const RobotSizeModal = ({ isOpen, robotConfig, onSave, unit = 'cm' }) => {
         setDraft(prev => ({ ...prev, [field]: Math.max(0.1, numValue) }));
     };
 
+    const handleHeadingChange = (value) => {
+        const headingDeg = Number(value);
+        setDraft(prev => ({
+            ...prev,
+            headingDeg: Number.isFinite(headingDeg) ? headingDeg : 0
+        }));
+    };
+
     const handleSave = () => {
         if (onSave) {
             onSave({
                 length: draft.length,
                 width: draft.width,
-                wheelOffset: draft.wheelOffset
+                wheelOffset: draft.wheelOffset,
+                headingDeg: draft.headingDeg,
+                color: draft.color
             });
         }
     };
@@ -67,7 +81,7 @@ const RobotSizeModal = ({ isOpen, robotConfig, onSave, unit = 'cm' }) => {
                 <div className="robot-modal-header">
                     <h2 className="robot-modal-title">Configuración del Robot</h2>
                     <p className="robot-modal-subtitle">
-                        Define las dimensiones de tu robot para planificar correctamente las trayectorias.
+                        Define sus dimensiones, color y la dirección real hacia la que mira al iniciar.
                     </p>
                 </div>
 
@@ -77,6 +91,8 @@ const RobotSizeModal = ({ isOpen, robotConfig, onSave, unit = 'cm' }) => {
                         width={draft.width}
                         length={draft.length}
                         wheelOffset={draft.wheelOffset}
+                        headingDeg={draft.headingDeg}
+                        color={draft.color}
                         unit={unit}
                     />
                 </div>
@@ -109,7 +125,7 @@ const RobotSizeModal = ({ isOpen, robotConfig, onSave, unit = 'cm' }) => {
                         <span className="robot-modal-hint">Distancia de lado a lado</span>
                     </label>
 
-                    <label className="robot-modal-field">
+                    <label className="robot-modal-field robot-modal-field--wide">
                         <span className="robot-modal-label">Distancia frontal a ruedas ({unit})</span>
                         <input
                             type="number"
@@ -120,6 +136,54 @@ const RobotSizeModal = ({ isOpen, robotConfig, onSave, unit = 'cm' }) => {
                             onChange={(e) => handleChange('wheelOffset', e.target.value)}
                         />
                         <span className="robot-modal-hint">Desde el frente del robot hasta el eje de las ruedas</span>
+                    </label>
+
+                    <div className="robot-modal-field robot-modal-field--wide">
+                        <label className="robot-modal-label" htmlFor="robot-initial-heading">
+                            Orientación inicial real (°)
+                        </label>
+                        <div className="robot-heading-control">
+                            <input
+                                id="robot-initial-heading"
+                                type="number"
+                                className="robot-modal-input"
+                                value={draft.headingDeg}
+                                step={1}
+                                onChange={(e) => handleHeadingChange(e.target.value)}
+                            />
+                            <div className="robot-heading-presets" aria-label="Orientaciones rápidas">
+                                {[0, 90, 180, 270].map(angle => (
+                                    <button
+                                        key={angle}
+                                        type="button"
+                                        className={`robot-heading-preset${draft.headingDeg === angle ? ' robot-heading-preset--active' : ''}`}
+                                        onClick={() => handleHeadingChange(angle)}
+                                    >
+                                        {angle}°
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <span className="robot-modal-hint">
+                            0° derecha, 90° abajo, 180° izquierda y 270° arriba.
+                        </span>
+                    </div>
+
+                    <label className="robot-modal-field robot-modal-field--wide">
+                        <span className="robot-modal-label">Color del robot</span>
+                        <div className="robot-color-control">
+                            <input
+                                type="color"
+                                className="robot-modal-color"
+                                value={(draft.color || '#0ea5e9').slice(0, 7)}
+                                onChange={(e) => setDraft(prev => ({ ...prev, color: e.target.value }))}
+                                aria-label="Color del robot"
+                            />
+                            <span className="robot-color-swatch" style={{ backgroundColor: draft.color }} />
+                            <span className="robot-modal-hint" style={{ margin: 0 }}>
+                                Se usa en el mapa y en Opciones.
+                            </span>
+                        </div>
                     </label>
                 </div>
 

@@ -265,13 +265,21 @@ export function generatePlaybackActions(initialPose, waypoints, pixelsPerUnit = 
     const { instructions } = calculateRouteInstructions(initialPose, waypoints, pixelsPerUnit);
     const actions = [];
 
+    // Map waypointId → pauseOnArrival from input waypoints
+    const pauseByWp = new Map();
+    for (const wp of waypoints || []) {
+        if (wp?.id != null) pauseByWp.set(wp.id, Boolean(wp.pauseOnArrival));
+    }
+
     for (const instr of instructions) {
+        const pauseOnArrival = pauseByWp.get(instr.waypointId) || false;
         if (instr.type === 'TURN') {
             actions.push({
                 type: 'rotate',
                 angle: instr.value,  // degrees
                 sectionId: instr.sectionId,
-                waypointId: instr.waypointId
+                waypointId: instr.waypointId,
+                pauseOnArrival,
             });
         } else if (instr.type === 'MOVE') {
             // For reverse movements, the distance is positive but 
@@ -282,7 +290,8 @@ export function generatePlaybackActions(initialPose, waypoints, pixelsPerUnit = 
                 distance: isReverse ? -instr.value : instr.value,  // Negative for reverse
                 sectionId: instr.sectionId,
                 waypointId: instr.waypointId,
-                isReverse: isReverse
+                isReverse: isReverse,
+                pauseOnArrival,
             });
         }
     }
@@ -425,7 +434,10 @@ export function flattenSectionsToWaypoints(sections) {
                 reverse: Boolean(point.reverse),
                 reference: point.reference || 'center',
                 sectionId: section.id,
-                sectionColor: section.color || '#888888'
+                sectionColor: section.color || '#888888',
+                pauseOnArrival: Boolean(point.pauseOnArrival),
+                label: point.label,
+                displayName: point.displayName,
             });
         }
     }

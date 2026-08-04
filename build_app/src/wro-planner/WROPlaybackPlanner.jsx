@@ -30,6 +30,7 @@ import ShortcutsModal from "./ShortcutsModal";
 import { usePlayback } from "./domain/playback";
 import {
     FIELD_PRESETS,
+    DEFAULT_FIELD_KEY,
     DEFAULT_GRID,
     DEFAULT_ROBOT,
     ZOOM_LIMITS,
@@ -60,33 +61,55 @@ import {
 } from "./domain/sections_stable";
 import {
     loadRobotConfig,
-    saveRobotConfig,
-    getDefaultRobotConfig
+    saveRobotConfig
 } from "./domain/robotConfigStorage";
 import {
     calculateRouteInstructions,
     generatePlaybackActions as generatePlaybackActionsFromCalc,
     flattenSectionsToWaypoints
 } from "./domain/pathCalculator";
+import {
+    normalizeSectionLabels,
+    formatLabelWithAlias,
+    formatWaypointScrubberLabel
+} from "./domain/waypointLabels";
+import {
+    loadAppPreferences,
+    saveAppPreferences
+} from "./domain/appPreferencesStorage";
+import { useMissionHistory } from "./hooks/useMissionHistory";
+
+// Panel de Instrucciones: oculto en UI por ahora (código conservado para reactivar).
+const SHOW_INSTRUCTIONS_PANEL = false;
+
+function isEditableKeyboardTarget(target) {
+    if (!target || !(target instanceof Element)) return false;
+    const tag = target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (target.isContentEditable) return true;
+    return Boolean(target.closest?.('input, textarea, select, [contenteditable="true"]'));
+}
 
 export default function WROPlaybackPlanner() {
     // =========================================================================
     // STATE - Field & Display Settings
     // =========================================================================
-    const [fieldKey, setFieldKey] = useState(FIELD_PRESETS[0].key);
+    const [fieldKey, setFieldKey] = useState(DEFAULT_FIELD_KEY);
     const [bgImage, setBgImage] = useState(null);
     const [bgOpacity, setBgOpacity] = useState(1);
     const [grid, setGrid] = useState({ ...DEFAULT_GRID });
 
+    const [savedRobotConfig] = useState(() => loadRobotConfig());
+
     // Initialize robot state with saved config if available
     const [robot, setRobot] = useState(() => {
-        const savedConfig = loadRobotConfig();
-        if (savedConfig) {
+        if (savedRobotConfig) {
             return {
                 ...DEFAULT_ROBOT,
-                length: savedConfig.length,
-                width: savedConfig.width,
-                wheelOffset: savedConfig.wheelOffset ?? DEFAULT_ROBOT.wheelOffset
+                length: savedRobotConfig.length,
+                width: savedRobotConfig.width,
+                wheelOffset: savedRobotConfig.wheelOffset ?? DEFAULT_ROBOT.wheelOffset,
+                color: savedRobotConfig.color ?? DEFAULT_ROBOT.color
             };
         }
         return { ...DEFAULT_ROBOT };
@@ -96,23 +119,51 @@ export default function WROPlaybackPlanner() {
     const [robotImgObj, setRobotImgObj] = useState(null);
 
     // =========================================================================
-    // STATE - Sections (PRIMARY DATA SOURCE)
-    // The sections array contains all waypoints grouped by section.
-    // This is the SINGLE SOURCE OF TRUTH for the path.
+    // STATE - Sections + initialPose (PRIMARY DATA SOURCE via undo/redo history)
+    // Snapshot unit: { sections, initialPose }. Coordinates in MM (tapete).
     // =========================================================================
-    const [sections, setSections] = useState([{
-        id: uid('sec'),
-        name: 'Sección 1',
-        points: [],
-        actions: [],
-        color: DEFAULT_ROBOT.color,
-        isVisible: true
-    }]);
+    const [missionSeed] = useState(() => {
+        const sectionId = uid('sec');
+        return {
+            sectionId,
+            sections: [{
+                id: sectionId,
+                name: 'Sección 1',
+                points: [],
+                actions: [],
+                color: DEFAULT_ROBOT.color,
+                isVisible: true
+            }],
+            initialPose: {
+                x: 354,
+                y: 354,
+                theta: savedRobotConfig?.initialTheta ?? 0
+            }
+        };
+    });
 
-    const [selectedSectionId, setSelectedSectionId] = useState(sections[0].id);
-    const [expandedSections, setExpandedSections] = useState([sections[0].id]);
-    // initialPose and sections.points store x,y in MM (tapete coords) so path keeps correct scale when canvas resizes
-    const [initialPose, setInitialPose] = useState({ x: 354, y: 354, theta: 0 });
+    const {
+        sections,
+        initialPose,
+        setSections,
+        setInitialPose,
+        applyUpdate,
+        beginTransaction,
+        commitTransaction,
+        cancelTransaction,
+        undo: undoHistory,
+        redo: redoHistory,
+        canUndo,
+        canRedo,
+        replaceMissionState,
+        getSnapshot,
+    } = useMissionHistory({
+        sections: missionSeed.sections,
+        initialPose: missionSeed.initialPose,
+    });
+
+    const [selectedSectionId, setSelectedSectionId] = useState(missionSeed.sectionId);
+    const [expandedSections, setExpandedSections] = useState([missionSeed.sectionId]);
 
     // =========================================================================
     // STATE - Drawing & Interaction
@@ -146,6 +197,7 @@ export default function WROPlaybackPlanner() {
     const [cursorGuideColor, setCursorGuideColor] = useState('#ff0000ff');
     const [cursorGuideLineWidth, setCursorGuideLineWidth] = useState(4);
     const [playbackSpeed, setPlaybackSpeed] = useState(3);
+    const [autoPauseAtWaypoints, setAutoPauseAtWaypoints] = useState(false);
     const [ghostRobotOpacity, setGhostRobotOpacity] = useState(0.4);
     const [ghostOpacityOverride, setGhostOpacityOverride] = useState(false);
     const [robotImageRotation, setRobotImageRotation] = useState(0);
@@ -171,6 +223,14 @@ export default function WROPlaybackPlanner() {
     // =========================================================================
     const [missions, setMissions] = useState([]);
     const [selectedMissionId, setSelectedMissionId] = useState(null);
+
+    // =========================================================================
+    // APP PREFERENCES STATE (v1.0.4)
+    // =========================================================================
+    const [fontScale, setFontScale] = useState(() => {
+        const prefs = loadAppPreferences();
+        return prefs.fontScale;
+    });
 
     // =========================================================================
     // REFS
@@ -237,6 +297,36 @@ export default function WROPlaybackPlanner() {
         return { sectionsPx, initialPosePx };
     }, [sections, initialPose, canvasBaseSize.width, canvasBaseSize.height]);
 
+    // Obstacles and missions in mm → px for current canvas (scale with layout like sections)
+    const obstaclesPx = useMemo(() => {
+        const cw = canvasBaseSize.width || 1;
+        const ch = canvasBaseSize.height || 1;
+        return obstacles.map(obs => {
+            const pos = mmToPxPoint(obs.x, obs.y, cw, ch);
+            return {
+                ...obs,
+                x: pos.x,
+                y: pos.y,
+                w: obs.w * cw / MAT_MM.w,
+                h: obs.h * ch / MAT_MM.h
+            };
+        });
+    }, [obstacles, canvasBaseSize.width, canvasBaseSize.height]);
+
+    const missionsPx = useMemo(() => {
+        const cw = canvasBaseSize.width || 1;
+        const ch = canvasBaseSize.height || 1;
+        return missions.map(m => {
+            const pos = mmToPxPoint(m.x, m.y, cw, ch);
+            return {
+                ...m,
+                x: pos.x,
+                y: pos.y,
+                size: m.size * cw / MAT_MM.w
+            };
+        });
+    }, [missions, canvasBaseSize.width, canvasBaseSize.height]);
+
     // =========================================================================
     // STATELESS ROUTE CALCULATION
     // 
@@ -291,6 +381,19 @@ export default function WROPlaybackPlanner() {
     }, [routeData]);
 
     // =========================================================================
+    // APPLY FONT SCALE TO HTML ROOT (v1.0.4)
+    // =========================================================================
+    useEffect(() => {
+        document.documentElement.style.setProperty('--app-font-scale', String(fontScale));
+    }, [fontScale]);
+
+    // Handler for font scale change
+    const handleFontScaleChange = useCallback((newScale) => {
+        setFontScale(newScale);
+        saveAppPreferences({ fontScale: newScale });
+    }, []);
+
+    // =========================================================================
     // PLAYBACK HOOK (for animation primitives)
     // We use startPlayback directly with fresh actions from routeDataRef
     // =========================================================================
@@ -298,9 +401,21 @@ export default function WROPlaybackPlanner() {
         isRunning,
         isPaused,
         playPose,
-        startPlayback,  // ← Direct access to start animation with any action list
+        displayPose,
+        playbackPhase,
+        startPlayback,
+        loadPlayback,
         pauseResume,
         stopPlayback,
+        resetPlayback,
+        seekToWaypoint,
+        stepNext,
+        stepPrev,
+        currentWaypointIndex,
+        totalWaypoints,
+        canStepPrev,
+        canStepNext,
+        canReturnToStart,
         actionCursorRef
     } = usePlayback({
         initialPose: initialPosePx,
@@ -308,8 +423,83 @@ export default function WROPlaybackPlanner() {
         unitToPx,
         currentSection,
         playbackSpeed,
-        unit
+        unit,
+        autoPauseAtWaypoints,
     });
+
+    const showPlaybackOverlay =
+        playbackPhase === "running" ||
+        playbackPhase === "paused" ||
+        playbackPhase === "finished" ||
+        playbackPhase === "scrubbing";
+
+    // Scrubber label: Inicio / S1-A / S1-B · alias (v1.0.4)
+    const currentWaypointLabel = useMemo(
+        () => formatWaypointScrubberLabel(sections, currentWaypointIndex),
+        [sections, currentWaypointIndex]
+    );
+
+    const ensurePlaybackLoaded = useCallback((actions, startPose) => {
+        if (!actions?.length) return false;
+        loadPlayback(actions, startPose);
+        return true;
+    }, [loadPlayback]);
+
+    const handleStepNext = useCallback(() => {
+        const latest = routeDataRef.current;
+        if (playbackPhase === "idle" || totalWaypoints === 0) {
+            if (!ensurePlaybackLoaded(latest.playbackActions, initialPosePx)) return;
+        }
+        stepNext();
+    }, [playbackPhase, totalWaypoints, ensurePlaybackLoaded, stepNext, initialPosePx]);
+
+    const handleStepPrev = useCallback(() => {
+        const latest = routeDataRef.current;
+        if (playbackPhase === "idle" || totalWaypoints === 0) {
+            if (!ensurePlaybackLoaded(latest.playbackActions, initialPosePx)) return;
+            return;
+        }
+        stepPrev();
+    }, [playbackPhase, totalWaypoints, ensurePlaybackLoaded, stepPrev, initialPosePx]);
+
+    const handleSeekToWaypoint = useCallback((wpIndex) => {
+        const latest = routeDataRef.current;
+        const actions = latest.playbackActions;
+        if (!actions?.length) return;
+        if (playbackPhase === "idle" || totalWaypoints === 0) {
+            seekToWaypoint(wpIndex, { actions, startPose: initialPosePx });
+            return;
+        }
+        seekToWaypoint(wpIndex);
+    }, [playbackPhase, totalWaypoints, seekToWaypoint, initialPosePx]);
+
+    const handleReturnToStart = useCallback(() => {
+        resetPlayback();
+    }, [resetPlayback]);
+
+    const handleTogglePauseOnSelectedWaypoint = useCallback(() => {
+        if (!selectedNode || selectedNode.sectionId == null || selectedNode.index < 0) return;
+        setSections((secs) =>
+            secs.map((s) => {
+                if (s.id !== selectedNode.sectionId) return s;
+                return {
+                    ...s,
+                    points: s.points.map((p, i) =>
+                        i === selectedNode.index
+                            ? { ...p, pauseOnArrival: !p.pauseOnArrival }
+                            : p
+                    ),
+                };
+            })
+        );
+    }, [selectedNode]);
+
+    const selectedWaypointPauseOnArrival = (() => {
+        if (!selectedNode) return false;
+        const sec = sections.find((s) => s.id === selectedNode.sectionId);
+        const pt = sec?.points?.[selectedNode.index];
+        return Boolean(pt?.pauseOnArrival);
+    })();
 
     // =========================================================================
     // AUTO-STOP PLAYBACK WHEN ROUTE CHANGES (STALE DATA PREVENTION)
@@ -323,8 +513,10 @@ export default function WROPlaybackPlanner() {
         const wps = routeData.waypoints;
         if (wps.length === 0) return 0;
         const last = wps[wps.length - 1];
-        return wps.length * 10000 + Math.floor((last?.x || 0) + (last?.y || 0));
-    }, [routeData.waypoints]);
+        return wps.length * 10000
+            + Math.floor((last?.x || 0) + (last?.y || 0))
+            + Math.round(initialPose.theta * 1000);
+    }, [routeData.waypoints, initialPose.theta]);
 
     useEffect(() => {
         // Skip on initial mount
@@ -333,14 +525,17 @@ export default function WROPlaybackPlanner() {
             return;
         }
 
-        // If route changed and playback is running, stop it
-        if (previousRouteVersionRef.current !== routeVersion && isRunning) {
+        // If route changed during any active playback phase, abort and reset
+        if (
+            previousRouteVersionRef.current !== routeVersion &&
+            (isRunning || playbackPhase === "finished" || playbackPhase === "paused" || playbackPhase === "scrubbing")
+        ) {
             console.log('[WROPlaybackPlanner] Route changed during playback - auto-stopping');
-            stopPlayback();
+            resetPlayback();
         }
 
         previousRouteVersionRef.current = routeVersion;
-    }, [routeVersion, isRunning, stopPlayback]);
+    }, [routeVersion, isRunning, playbackPhase, resetPlayback]);
 
     // =========================================================================
     // CUSTOM MISSION HANDLERS (USE REF-BASED ACCESS - NO STALE CLOSURES)
@@ -671,13 +866,94 @@ export default function WROPlaybackPlanner() {
         return pxToMmSections(result, cw, ch);
     }, [canvasBaseSize.width, canvasBaseSize.height, initialPosePx, unitToPx, pxToUnit]);
 
+    /**
+     * Update the real initial pose and keep section actions synchronized.
+     * Accepts the same value/updater signature as a React state setter.
+     * Uses applyUpdate so pose + sections stay one atomic history snapshot.
+     */
+    const handleInitialPoseChange = useCallback((update) => {
+        if (isRunning) stopPlayback();
+
+        let nextTheta = null;
+        applyUpdate((prev) => {
+            const nextPose = typeof update === 'function' ? update(prev.initialPose) : update;
+            if (!nextPose) return prev;
+            nextTheta = nextPose.theta;
+
+            const cw = canvasBaseSize.width || 1;
+            const ch = canvasBaseSize.height || 1;
+            const positionPx = mmToPxPoint(nextPose.x, nextPose.y, cw, ch);
+            const nextPosePx = { ...nextPose, x: positionPx.x, y: positionPx.y };
+
+            const nextSections = prev.sections.some(section => section.points?.length)
+                ? recalcSectionsAndConvertToMm(prev.sections, nextPosePx)
+                : prev.sections;
+
+            return { sections: nextSections, initialPose: nextPose };
+        });
+
+        if (nextTheta != null) {
+            saveRobotConfig({
+                length: robot.length,
+                width: robot.width,
+                wheelOffset: robot.wheelOffset,
+                color: robot.color,
+                initialTheta: nextTheta
+            });
+        }
+    }, [
+        isRunning,
+        stopPlayback,
+        applyUpdate,
+        canvasBaseSize.width,
+        canvasBaseSize.height,
+        recalcSectionsAndConvertToMm,
+        robot.length,
+        robot.width,
+        robot.wheelOffset,
+        robot.color
+    ]);
+
     /** Update initialPose from canvas pixel coords (e.g. when user drags start pose). */
     const setInitialPoseFromPx = useCallback((posePx) => {
         const cw = canvasBaseSize.width || 1;
         const ch = canvasBaseSize.height || 1;
         const mm = pxToMmPoint(posePx.x, posePx.y, cw, ch);
         setInitialPose(prev => ({ ...prev, x: mm.x, y: mm.y }));
-    }, [canvasBaseSize.width, canvasBaseSize.height]);
+    }, [canvasBaseSize.width, canvasBaseSize.height, setInitialPose]);
+
+    /** Undo/redo with playback reset so animated pose does not linger. */
+    const handleUndo = useCallback(() => {
+        if (!canUndo) return;
+        resetPlayback();
+        undoHistory();
+    }, [canUndo, resetPlayback, undoHistory]);
+
+    const handleRedo = useCallback(() => {
+        if (!canRedo) return;
+        resetPlayback();
+        redoHistory();
+    }, [canRedo, resetPlayback, redoHistory]);
+
+    // Global undo/redo shortcuts (skip when typing in inputs)
+    useEffect(() => {
+        const onKeyDown = (e) => {
+            if (!(e.ctrlKey || e.metaKey)) return;
+            if (isEditableKeyboardTarget(e.target)) return;
+            const key = e.key.toLowerCase();
+            if (key === 'z' && !e.shiftKey) {
+                e.preventDefault();
+                handleUndo();
+                return;
+            }
+            if (key === 'y' || (key === 'z' && e.shiftKey)) {
+                e.preventDefault();
+                handleRedo();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [handleUndo, handleRedo]);
 
     /** Convert canvas pixel coords to mm (for storing new/updated points). Pass to CanvasBoard. */
     const pxToMmPointForCanvas = useCallback((px, py) => {
@@ -797,6 +1073,9 @@ export default function WROPlaybackPlanner() {
     // =========================================================================
 
     const exportMission = () => {
+        // Normalize sections before export (v1.0.4)
+        const normalizedSections = normalizeSectionLabels(sections);
+        
         const data = {
             version: 2,
             timestamp: Date.now(),
@@ -805,7 +1084,7 @@ export default function WROPlaybackPlanner() {
             grid,
             robot,
             initialPose,
-            sections,
+            sections: normalizedSections,
             unit
         };
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -825,6 +1104,7 @@ export default function WROPlaybackPlanner() {
         if (isRunning) {
             stopPlayback();
         }
+        resetPlayback();
 
         const reader = new FileReader();
         reader.onload = (evt) => {
@@ -836,21 +1116,37 @@ export default function WROPlaybackPlanner() {
                 if (data.unit) setUnit(data.unit);
                 const cw = canvasBaseSize.width || 800;
                 const ch = canvasBaseSize.height || 387;
+
+                const current = getSnapshot();
+                let nextPose = current.initialPose;
                 if (data.initialPose) {
                     if (data.coordSystem === 'mm') {
-                        setInitialPose(data.initialPose);
+                        nextPose = data.initialPose;
                     } else {
                         const mm = pxToMmPoint(data.initialPose.x, data.initialPose.y, cw, ch);
-                        setInitialPose(prev => ({ ...prev, x: mm.x, y: mm.y, theta: data.initialPose.theta ?? prev.theta }));
+                        nextPose = {
+                            ...current.initialPose,
+                            x: mm.x,
+                            y: mm.y,
+                            theta: data.initialPose.theta ?? current.initialPose.theta
+                        };
                     }
                 }
+
+                let nextSections = current.sections;
                 if (data.sections) {
+                    let importedSections;
                     if (data.coordSystem === 'mm') {
-                        setSections(data.sections);
+                        importedSections = data.sections;
                     } else {
-                        setSections(pxToMmSections(data.sections, cw, ch));
+                        importedSections = pxToMmSections(data.sections, cw, ch);
                     }
+                    // Normalize labels (v1.0.4): ensure all points have id, label, displayName
+                    nextSections = normalizeSectionLabels(importedSections);
                 }
+
+                // Replace mission state and clear undo/redo (avoid incompatible snapshots)
+                replaceMissionState({ sections: nextSections, initialPose: nextPose });
             } catch (err) {
                 console.error("Error importando misión", err);
                 alert("Archivo inválido");
@@ -874,10 +1170,12 @@ export default function WROPlaybackPlanner() {
             wheelOffset: r.wheelOffset ? r.wheelOffset * factor : r.wheelOffset
         }));
         setGrid(g => ({ ...g, cellSize: g.cellSize * factor }));
-        setSections(secs => secs.map(s => ({
+        const nextSections = sections.map(s => ({
             ...s,
             actions: s.actions.map(a => a.type === 'move' ? { ...a, distance: a.distance * factor } : a)
-        })));
+        }));
+        // Clear history: unit-scaled distances are incompatible with prior snapshots
+        replaceMissionState({ sections: nextSections, initialPose });
         setUnit(nextUnit);
     };
 
@@ -886,13 +1184,18 @@ export default function WROPlaybackPlanner() {
     // =========================================================================
 
     const handleAddObstacle = useCallback(() => {
+        const cw = canvasBaseSize.width || 800;
+        const ch = canvasBaseSize.height || 387;
         const sizePx = unitToPx(20); // 20cm default size
+        const pos = pxToMmPoint(cw / 2, ch / 2, cw, ch);
+        const wMm = sizePx * MAT_MM.w / cw;
+        const hMm = sizePx * MAT_MM.h / ch;
         const newObstacle = {
             id: uid('obs'),
-            x: canvasBaseSize.width / 2,
-            y: canvasBaseSize.height / 2,
-            w: sizePx,
-            h: sizePx,
+            x: pos.x,
+            y: pos.y,
+            w: wMm,
+            h: hMm,
             color: '#f97316', // orange-500
             rotation: 0
         };
@@ -901,10 +1204,21 @@ export default function WROPlaybackPlanner() {
     }, [canvasBaseSize, unitToPx]);
 
     const handleUpdateObstacle = useCallback((id, newProps) => {
-        setObstacles(prev => prev.map(obs =>
-            obs.id === id ? { ...obs, ...newProps } : obs
-        ));
-    }, []);
+        const cw = canvasBaseSize.width || 800;
+        const ch = canvasBaseSize.height || 387;
+        setObstacles(prev => prev.map(obs => {
+            if (obs.id !== id) return obs;
+            const updates = { ...newProps };
+            if (newProps.x !== undefined && newProps.y !== undefined) {
+                const pos = pxToMmPoint(newProps.x, newProps.y, cw, ch);
+                updates.x = pos.x;
+                updates.y = pos.y;
+            }
+            if (newProps.w !== undefined) updates.w = newProps.w * MAT_MM.w / cw;
+            if (newProps.h !== undefined) updates.h = newProps.h * MAT_MM.h / ch;
+            return { ...obs, ...updates };
+        }));
+    }, [canvasBaseSize.width, canvasBaseSize.height]);
 
     const handleDeleteObstacle = useCallback(() => {
         if (!selectedObstacleId) return;
@@ -926,7 +1240,8 @@ export default function WROPlaybackPlanner() {
     const handleExportObstacles = useCallback(() => {
         const data = {
             version: "1.0",
-            obstacles: obstacles
+            coordSystem: 'mm',
+            obstacles
         };
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -955,8 +1270,23 @@ export default function WROPlaybackPlanner() {
                     return;
                 }
 
-                // Set obstacles (replaces current ones as per user implication "recuperarlo instantáneamente")
-                setObstacles(data.obstacles);
+                if (data.coordSystem === 'mm') {
+                    setObstacles(data.obstacles);
+                } else {
+                    const cw = 800;
+                    const ch = Math.floor((800 * MAT_MM.h) / MAT_MM.w);
+                    const obstaclesMm = data.obstacles.map(obs => {
+                        const pos = pxToMmPoint(obs.x, obs.y, cw, ch);
+                        return {
+                            ...obs,
+                            x: pos.x,
+                            y: pos.y,
+                            w: obs.w * MAT_MM.w / cw,
+                            h: obs.h * MAT_MM.h / ch
+                        };
+                    });
+                    setObstacles(obstaclesMm);
+                }
 
                 // Select nothing
                 setSelectedObstacleId(null);
@@ -976,14 +1306,18 @@ export default function WROPlaybackPlanner() {
     // =========================================================================
 
     const handleAddMission = useCallback(() => {
+        const cw = canvasBaseSize.width || 800;
+        const ch = canvasBaseSize.height || 387;
         const sizePx = unitToPx(4); // 4cm default size
+        const pos = pxToMmPoint(cw / 2, ch / 2, cw, ch);
+        const sizeMm = sizePx * MAT_MM.w / cw;
         const colors = ['#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#f59e0b', '#14b8a6'];
         const colorIndex = Math.floor(Math.random() * colors.length);
         const newMission = {
             id: uid('mission'),
-            x: canvasBaseSize.width / 2,
-            y: canvasBaseSize.height / 2,
-            size: sizePx,
+            x: pos.x,
+            y: pos.y,
+            size: sizeMm,
             color: colors[colorIndex],
             shape: 'circle',
             label: `M${missions.length + 1}`,
@@ -997,10 +1331,20 @@ export default function WROPlaybackPlanner() {
     }, [canvasBaseSize, unitToPx, missions.length]);
 
     const handleUpdateMission = useCallback((id, newProps) => {
-        setMissions(prev => prev.map(m =>
-            m.id === id ? { ...m, ...newProps } : m
-        ));
-    }, []);
+        const cw = canvasBaseSize.width || 800;
+        const ch = canvasBaseSize.height || 387;
+        setMissions(prev => prev.map(m => {
+            if (m.id !== id) return m;
+            const updates = { ...newProps };
+            if (newProps.x !== undefined && newProps.y !== undefined) {
+                const pos = pxToMmPoint(newProps.x, newProps.y, cw, ch);
+                updates.x = pos.x;
+                updates.y = pos.y;
+            }
+            if (newProps.size !== undefined) updates.size = newProps.size * MAT_MM.w / cw;
+            return { ...m, ...updates };
+        }));
+    }, [canvasBaseSize.width, canvasBaseSize.height]);
 
     const handleDeleteMission = useCallback(() => {
         if (!selectedMissionId) return;
@@ -1021,7 +1365,8 @@ export default function WROPlaybackPlanner() {
             version: "1.0",
             type: "wro-missions",
             timestamp: Date.now(),
-            missions: missions
+            coordSystem: 'mm',
+            missions
         };
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -1045,8 +1390,24 @@ export default function WROPlaybackPlanner() {
                     return;
                 }
 
+                const missionsToNormalize = data.coordSystem === 'mm'
+                    ? data.missions
+                    : (() => {
+                        const cw = 800;
+                        const ch = Math.floor((800 * MAT_MM.h) / MAT_MM.w);
+                        return data.missions.map(m => {
+                            const pos = pxToMmPoint(m.x, m.y, cw, ch);
+                            return {
+                                ...m,
+                                x: pos.x,
+                                y: pos.y,
+                                size: typeof m.size === 'number' && m.size > 0 ? m.size * MAT_MM.w / cw : 40
+                            };
+                        });
+                    })();
+
                 // Validate and normalize each mission
-                const normalizedMissions = data.missions.map((m, index) => {
+                const normalizedMissions = missionsToNormalize.map((m, index) => {
                     // Validate required fields
                     if (typeof m.x !== 'number' || typeof m.y !== 'number') {
                         console.warn(`Mission ${index} missing position, using default`);
@@ -1092,8 +1453,8 @@ export default function WROPlaybackPlanner() {
     return (
         <div className="h-screen w-full bg-slate-100 flex flex-col overflow-hidden text-slate-800 font-sans selection:bg-indigo-100">
             {/* Header Area */}
-            <header className="shrink-0 px-6 pt-4 pb-2">
-                <div className="max-w-[1920px] mx-auto">
+            <header className="shrink-0 px-6 pt-4 pb-4 min-w-0 w-full overflow-hidden">
+                <div className="max-w-[1920px] mx-auto w-full min-w-0">
                     <TopBar
                         drawMode={drawMode}
                         setDrawMode={setDrawMode}
@@ -1101,12 +1462,23 @@ export default function WROPlaybackPlanner() {
                         setSnap45={setSnap45}
                         isRunning={isRunning}
                         isPaused={isPaused}
+                        playbackPhase={playbackPhase}
                         startMission={handleStartMission}
                         startMissionReverse={handleStartMissionReverse}
                         startSection={handleStartSection}
                         startSectionReverse={handleStartSectionReverse}
                         pauseResume={pauseResume}
                         stopPlayback={stopPlayback}
+                        onStepPrev={handleStepPrev}
+                        onStepNext={handleStepNext}
+                        onReturnToStart={handleReturnToStart}
+                        canStepPrev={canStepPrev || (playbackPhase === "idle" && routeData.playbackActions.length > 0)}
+                        canStepNext={canStepNext || (playbackPhase === "idle" && routeData.playbackActions.length > 0)}
+                        canReturnToStart={canReturnToStart}
+                        canUndo={canUndo}
+                        canRedo={canRedo}
+                        onUndo={handleUndo}
+                        onRedo={handleRedo}
                         setShowOptions={setShowOptions}
                         rulerActive={rulerActive}
                         handleRulerToggle={handleRulerToggle}
@@ -1121,6 +1493,11 @@ export default function WROPlaybackPlanner() {
                         onZoomReset={handleZoomReset}
                         playbackSpeed={playbackSpeed}
                         setPlaybackSpeed={setPlaybackSpeed}
+                        scrubberValue={currentWaypointIndex}
+                        scrubberMax={Math.max(totalWaypoints, routeData.waypoints?.length || 0)}
+                        onScrubberChange={handleSeekToWaypoint}
+                        scrubberDisabled={(routeData.playbackActions?.length || 0) === 0}
+                        currentWaypointLabel={currentWaypointLabel}
                         onOpenShortcuts={() => setShowShortcuts(true)}
                         onAddObstacle={handleAddObstacle}
                         onExportObstacles={handleExportObstacles}
@@ -1133,7 +1510,7 @@ export default function WROPlaybackPlanner() {
             </header>
 
             {/* Main Content Area */}
-            <div className="flex-1 flex overflow-hidden px-6 pb-6 gap-6 max-w-[1920px] mx-auto w-full">
+            <div className="flex-1 flex overflow-hidden px-6 pb-6 gap-6 max-w-[1920px] mx-auto w-full min-w-0">
 
                 {/* Left Panel - SECTIONS */}
                 <aside style={{ 
@@ -1162,13 +1539,19 @@ export default function WROPlaybackPlanner() {
                         toggleSectionExpansion={toggleSectionExpansion}
                         toggleSectionVisibility={toggleSectionVisibility}
                         unit={unit}
+                        beginTransaction={beginTransaction}
+                        commitTransaction={commitTransaction}
                     />
                 </aside>
 
                 {/* Center Panel - CANVAS */}
-                <main ref={containerRef} className="flex-1 bg-white rounded-3xl border border-slate-200 shadow-2xl relative overflow-hidden flex flex-col items-center justify-center bg-slate-50/50">
-                    <div className="absolute inset-0 z-0 flex items-center justify-center">
-                        <CanvasBoard
+                <main className="canvas-stage flex-1 relative overflow-hidden flex flex-col min-w-0">
+                    <div
+                        ref={containerRef}
+                        className="canvas-stage__frame relative w-full h-full overflow-hidden flex flex-col items-center justify-center"
+                    >
+                        <div className="absolute inset-0 z-0 flex items-center justify-center">
+                            <CanvasBoard
                             fieldKey={fieldKey}
                             bgImage={bgImage}
                             bgOpacity={bgOpacity}
@@ -1178,6 +1561,9 @@ export default function WROPlaybackPlanner() {
                             robotImgObj={robotImgObj}
                             sections={sectionsPx}
                             setSections={setSections}
+                            beginTransaction={beginTransaction}
+                            commitTransaction={commitTransaction}
+                            cancelTransaction={cancelTransaction}
                             pxToMmPointForCanvas={pxToMmPointForCanvas}
                             recalcSectionsAndConvertToMm={recalcSectionsAndConvertToMm}
                             selectedSectionId={selectedSectionId}
@@ -1185,7 +1571,12 @@ export default function WROPlaybackPlanner() {
                             initialPose={initialPosePx}
                             setInitialPose={setInitialPoseFromPx}
                             playPose={playPose}
+                            displayPose={displayPose}
                             isRunning={isRunning}
+                            showPlaybackOverlay={showPlaybackOverlay}
+                            playbackPhase={playbackPhase}
+                            currentWaypointIndex={currentWaypointIndex}
+                            totalWaypoints={totalWaypoints}
                             drawMode={drawMode}
                             setDrawMode={setDrawMode}
                             rulerActive={rulerActive}
@@ -1207,7 +1598,7 @@ export default function WROPlaybackPlanner() {
                             setDragging={setDragging}
                             hoverNode={hoverNode}
                             // Obstacles
-                            obstacles={obstacles}
+                            obstacles={obstaclesPx}
                             onUpdateObstacle={handleUpdateObstacle}
                             selectedObstacleId={selectedObstacleId}
                             onSelectObstacle={handleSelectObstacle}
@@ -1216,7 +1607,7 @@ export default function WROPlaybackPlanner() {
                             preventCollisions={preventCollisions}
 
                             // Missions
-                            missions={missions}
+                            missions={missionsPx}
                             onUpdateMission={handleUpdateMission}
                             selectedMissionId={selectedMissionId}
                             onSelectMission={handleSelectMission}
@@ -1280,9 +1671,11 @@ export default function WROPlaybackPlanner() {
                             Tapete: 2362mm × 1143mm
                         </div>
                     </div>
+                    </div>
                 </main>
 
-                {/* Right Panel - WAYPOINTS INSTRUCTIONS */}
+                {/* Right Panel - WAYPOINTS INSTRUCTIONS (oculto: SHOW_INSTRUCTIONS_PANEL) */}
+                {SHOW_INSTRUCTIONS_PANEL && (
                 <aside style={{ 
                     width: isWaypointsPanelCollapsed ? 48 : 320, 
                     flexShrink: 0, 
@@ -1301,6 +1694,7 @@ export default function WROPlaybackPlanner() {
                         setIsCollapsed={setIsWaypointsPanelCollapsed}
                     />
                 </aside>
+                )}
             </div>
 
             <OptionsPanel
@@ -1319,7 +1713,7 @@ export default function WROPlaybackPlanner() {
                 collisionPadding={collisionPadding}
                 setCollisionPadding={setCollisionPadding}
                 initialPose={initialPose}
-                setInitialPose={setInitialPose}
+                setInitialPose={handleInitialPoseChange}
                 handleBgUpload={handleBgUpload}
                 handleRobotImageUpload={handleRobotImageUpload}
                 setIsSettingOrigin={setIsSettingOrigin}
@@ -1333,6 +1727,15 @@ export default function WROPlaybackPlanner() {
                 setGhostRobotOpacity={setGhostRobotOpacity}
                 robotImageRotation={robotImageRotation}
                 setRobotImageRotation={setRobotImageRotation}
+                autoPauseAtWaypoints={autoPauseAtWaypoints}
+                setAutoPauseAtWaypoints={setAutoPauseAtWaypoints}
+                selectedWaypointPauseOnArrival={selectedWaypointPauseOnArrival}
+                onToggleSelectedWaypointPause={handleTogglePauseOnSelectedWaypoint}
+                hasSelectedWaypoint={Boolean(selectedNode)}
+                fontScale={fontScale}
+                onFontScaleChange={handleFontScaleChange}
+                beginTransaction={beginTransaction}
+                commitTransaction={commitTransaction}
             />
 
             {/* Robot Size Configuration Modal */}
@@ -1341,16 +1744,21 @@ export default function WROPlaybackPlanner() {
                 robotConfig={{
                     length: robot.length,
                     width: robot.width,
-                    wheelOffset: robot.wheelOffset
+                    wheelOffset: robot.wheelOffset,
+                    headingDeg: initialPose.theta * RAD2DEG,
+                    color: robot.color
                 }}
                 onSave={(config) => {
+                    const initialTheta = config.headingDeg * DEG2RAD;
                     setRobot(r => ({
                         ...r,
                         length: config.length,
                         width: config.width,
-                        wheelOffset: config.wheelOffset
+                        wheelOffset: config.wheelOffset,
+                        color: config.color || r.color
                     }));
-                    saveRobotConfig(config);
+                    handleInitialPoseChange(pose => ({ ...pose, theta: initialTheta }));
+                    saveRobotConfig({ ...config, initialTheta, color: config.color });
                     setShowRobotModal(false);
                 }}
                 unit={unit}

@@ -1,3 +1,5 @@
+import juniorFieldImg2026 from "../../assets/WRO-2026-GameMat-Junior2026.jpg";
+import elementaryFieldImg2026 from "../../assets/WRO-2026-GameMat-Elementary2026.jpg";
 import juniorFieldImg from "../../assets/WRO-2025-GameMat-Junior2025.jpg";
 import elementaryFieldImg from "../../assets/WRO-2025-GameMat-Elementary2025.jpg";
 import doubleTennisFieldImg from "../../assets/WRO-2025_RoboSports_Double-Tennis_Playfield.jpg";
@@ -9,11 +11,15 @@ export const MAT_MM = { w: 2362, h: 1143 };
 export const MAT_CM = { w: MAT_MM.w / 10, h: MAT_MM.h / 10 };
 
 export const FIELD_PRESETS = [
+    { key: "elementary-2026", name: "RoboMission Elementary 2026", bg: elementaryFieldImg2026 },
+    { key: "junior-2026", name: "RoboMission Junior 2026", bg: juniorFieldImg2026 },
     { key: "junior", name: "RoboMission Junior 2025", bg: juniorFieldImg },
     { key: "elementary", name: "RoboMission Elementary 2025", bg: elementaryFieldImg },
     { key: "double-tennis", name: "RoboSports Double Tennis 2025", bg: doubleTennisFieldImg },
     { key: "custom", name: "Personalizado", bg: null },
 ];
+
+export const DEFAULT_FIELD_KEY = "elementary-2026";
 
 export const DEFAULT_GRID = { cellSize: 1, pixelsPerUnit: 5, lineAlpha: 0.35, offsetX: 0, offsetY: 0, color: "#ffffff" };
 export const DEFAULT_ROBOT = { width: 18, length: 20, color: "#0ea5e9", imageSrc: null, opacity: 1, wheelOffset: 10 };

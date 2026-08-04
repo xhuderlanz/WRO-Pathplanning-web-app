@@ -4,6 +4,9 @@ import './ShortcutsModal.css';
 const shortcuts = [
     {
         category: 'Edición', items: [
+            { key: 'Ctrl + Z', description: 'Deshacer último cambio de ruta / pose' },
+            { key: 'Ctrl + Y', description: 'Rehacer' },
+            { key: 'Ctrl + Shift + Z', description: 'Rehacer (alternativa)' },
             { key: 'Espacio', description: 'Cambiar dirección (Adelante/Reversa) del punto seleccionado' },
             { key: 'Delete / Backspace', description: 'Eliminar waypoint o sección seleccionada' },
             { key: 'Esc', description: 'Deseleccionar / Cancelar acción actual' },
@@ -30,6 +33,10 @@ const shortcuts = [
         category: 'Reproducción', items: [
             { key: 'Clic en MISIÓN ▶', description: 'Iniciar reproducción completa' },
             { key: 'Mantener presionado', description: 'Mostrar menú de opciones de reproducción' },
+            { key: '◀ / ▶ (barra)', description: 'Ir al punto anterior / siguiente' },
+            { key: 'II / ▶', description: 'Pausar o reanudar la reproducción' },
+            { key: '■', description: 'Detener y volver a la pose inicial' },
+            { key: 'Scrubber (barra de herramientas)', description: 'Arrastrar junto a Velocidad para inspeccionar la pose en cada punto' },
         ]
     },
 ];

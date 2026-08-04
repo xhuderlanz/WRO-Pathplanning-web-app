@@ -3,8 +3,84 @@ import { IconChevronRight, IconChevronLeft, IconChevronDown, IconEye, IconEyeOff
 import { RAD2DEG } from "./domain/constants";
 import "./SectionsPanel.css";
 
-const SectionsPanel = ({ sections, setSections, selectedSectionId, setSelectedSectionId, addSection, exportMission, importMission, updateSectionActions, computePoseUpToSection, pxToUnit, isCollapsed, setIsCollapsed, expandedSections, toggleSectionExpansion, toggleSectionVisibility, unit }) => {
+const noop = () => {};
+
+const SectionsPanel = ({ sections, setSections, selectedSectionId, setSelectedSectionId, addSection, exportMission, importMission, updateSectionActions, computePoseUpToSection, pxToUnit, isCollapsed, setIsCollapsed, expandedSections, toggleSectionExpansion, toggleSectionVisibility, unit, beginTransaction = noop, commitTransaction = noop }) => {
     const [draggedAction, setDraggedAction] = useState(null);
+
+    // Función para calcular el label de tramo de cada acción
+    const getSegmentLabel = (sectionIndex, actionIndex, sections) => {
+        const section = sections[sectionIndex];
+        const action = section.actions[actionIndex];
+        
+        // Determinar el waypoint destino de esta acción
+        // Por defecto, cada acción incrementa el waypoint secuencialmente
+        // Si tiene waypointId explícito, usarlo
+        const getWaypointLetter = (waypointIndex) => String.fromCharCode(65 + waypointIndex);
+        
+        // Calcular waypoint acumulado desde el inicio hasta esta acción
+        let waypointCounter = 0;
+        
+        // Contar waypoints de secciones anteriores
+        for (let si = 0; si < sectionIndex; si++) {
+            waypointCounter += sections[si].actions.length;
+        }
+        
+        // Agregar waypoints de acciones anteriores en esta sección
+        waypointCounter += actionIndex;
+        
+        // Determinar si esta acción comparte waypoint con la anterior
+        // (por ejemplo, GIRO seguido de MOV al mismo punto)
+        let sharesWaypointWithPrev = false;
+        if (actionIndex > 0) {
+            const prevAction = section.actions[actionIndex - 1];
+            // Si ambas acciones tienen el mismo waypointId, comparten waypoint
+            if (action.waypointId !== undefined && prevAction.waypointId !== undefined) {
+                sharesWaypointWithPrev = action.waypointId === prevAction.waypointId;
+            }
+        }
+        
+        if (!sharesWaypointWithPrev) {
+            waypointCounter++; // Este es un nuevo waypoint
+        }
+        
+        // Etiqueta del waypoint destino actual
+        const currentLabel = `S${sectionIndex + 1}-${getWaypointLetter(actionIndex)}`;
+        
+        // Determinar la etiqueta del waypoint origen
+        let prevLabel;
+        
+        if (sectionIndex === 0 && actionIndex === 0) {
+            // Primera acción de todo: origen es "Inicio"
+            prevLabel = 'Inicio';
+        } else if (actionIndex === 0) {
+            // Primera acción de una sección (no la primera)
+            const prevSection = sections[sectionIndex - 1];
+            const lastActionIndex = prevSection.actions.length - 1;
+            prevLabel = `S${sectionIndex}-${getWaypointLetter(lastActionIndex)}`;
+        } else if (sharesWaypointWithPrev) {
+            // Comparte waypoint con la acción anterior
+            // Buscar el waypoint origen de la acción anterior
+            if (actionIndex === 1) {
+                // La acción anterior era la primera de la sección
+                if (sectionIndex === 0) {
+                    prevLabel = 'Inicio';
+                } else {
+                    const prevSection = sections[sectionIndex - 1];
+                    const lastActionIndex = prevSection.actions.length - 1;
+                    prevLabel = `S${sectionIndex}-${getWaypointLetter(lastActionIndex)}`;
+                }
+            } else {
+                // La acción anterior no era la primera
+                prevLabel = `S${sectionIndex + 1}-${getWaypointLetter(actionIndex - 2)}`;
+            }
+        } else {
+            // No comparte waypoint: origen es el destino de la acción anterior
+            prevLabel = `S${sectionIndex + 1}-${getWaypointLetter(actionIndex - 1)}`;
+        }
+        
+        return `${prevLabel} → ${currentLabel}`;
+    };
 
     const handleActionDragStart = (e, sectionId, actionIndex) => {
         setDraggedAction({ sectionId, actionIndex });
@@ -133,7 +209,9 @@ const SectionsPanel = ({ sections, setSections, selectedSectionId, setSelectedSe
                                 <input
                                     className="section-card__name"
                                     value={s.name}
+                                    onFocus={() => beginTransaction('edit-section-name')}
                                     onChange={e => setSections(prev => prev.map(x => x.id === s.id ? { ...x, name: e.target.value } : x))}
+                                    onBlur={() => commitTransaction()}
                                     onClick={e => e.stopPropagation()}
                                     style={{ minWidth: 0 }}
                                 />
@@ -187,6 +265,8 @@ const SectionsPanel = ({ sections, setSections, selectedSectionId, setSelectedSe
                                     ) : (
                                         s.actions.map((a, i) => {
                                             const isMove = a.type === 'move';
+                                            const sectionIndex = sections.findIndex(sec => sec.id === s.id);
+                                            const segmentLabel = getSegmentLabel(sectionIndex, i, sections);
                                             return (
                                                 <div
                                                     key={i}
@@ -202,6 +282,10 @@ const SectionsPanel = ({ sections, setSections, selectedSectionId, setSelectedSe
                                                         <IconGripVertical style={{ width: 12, height: 12 }} />
                                                     </div>
 
+                                                    <span className="action-item__segment">
+                                                        {segmentLabel}
+                                                    </span>
+
                                                     <span className={`action-item__type ${isMove ? 'action-item__type--move' : 'action-item__type--turn'}`}>
                                                         {isMove ? 'MOV' : 'GIRO'}
                                                     </span>
@@ -211,17 +295,22 @@ const SectionsPanel = ({ sections, setSections, selectedSectionId, setSelectedSe
                                                         type="number"
                                                         className="action-item__input"
                                                         defaultValue={isMove ? a.distance : a.angle}
+                                                        onFocus={() => beginTransaction('edit-action')}
                                                         onBlur={(e) => {
                                                             const val = parseFloat(e.target.value);
                                                             const finalVal = isNaN(val) ? 0 : val;
                                                             e.target.value = finalVal;
-                                                            const newActions = [...s.actions];
-                                                            if (isMove) {
-                                                                newActions[i] = { ...a, distance: finalVal };
-                                                            } else {
-                                                                newActions[i] = { ...a, angle: finalVal };
+                                                            const prevVal = isMove ? a.distance : a.angle;
+                                                            if (finalVal !== prevVal) {
+                                                                const newActions = [...s.actions];
+                                                                if (isMove) {
+                                                                    newActions[i] = { ...a, distance: finalVal };
+                                                                } else {
+                                                                    newActions[i] = { ...a, angle: finalVal };
+                                                                }
+                                                                updateSectionActions(s.id, newActions);
                                                             }
-                                                            updateSectionActions(s.id, newActions);
+                                                            commitTransaction();
                                                         }}
                                                         onKeyDown={(e) => {
                                                             if (e.key === 'Enter') e.target.blur();

@@ -1,6 +1,9 @@
 import React, { useEffect } from "react";
 import { IconTarget } from "./icons";
 import { FIELD_PRESETS, DEG2RAD, RAD2DEG } from "./domain/constants";
+import { saveRobotConfig } from "./domain/robotConfigStorage";
+
+const noop = () => {};
 
 const OptionsPanel = ({
     showOptions, setShowOptions,
@@ -18,6 +21,15 @@ const OptionsPanel = ({
     robotImageRotation, setRobotImageRotation,
     preventCollisions, setPreventCollisions,
     collisionPadding, setCollisionPadding,
+    autoPauseAtWaypoints = false,
+    setAutoPauseAtWaypoints,
+    selectedWaypointPauseOnArrival = false,
+    onToggleSelectedWaypointPause,
+    hasSelectedWaypoint = false,
+    fontScale = 1,
+    onFontScaleChange,
+    beginTransaction = noop,
+    commitTransaction = noop,
 }) => {
     const isMM = unit === 'mm';
     const sizeMin = isMM ? 1 : 0.1;
@@ -348,7 +360,20 @@ const OptionsPanel = ({
                                         type="color"
                                         className="option-field__control option-field__control--color"
                                         value={(robot.color || '#000000').slice(0, 7)}
-                                        onChange={e => setRobot(r => ({ ...r, color: e.target.value }))}
+                                        onChange={e => {
+                                            const color = e.target.value;
+                                            setRobot(r => {
+                                                const next = { ...r, color };
+                                                saveRobotConfig({
+                                                    length: next.length,
+                                                    width: next.width,
+                                                    wheelOffset: next.wheelOffset,
+                                                    color,
+                                                    initialTheta: initialPose.theta
+                                                });
+                                                return next;
+                                            });
+                                        }}
                                     />
                                 </label>
                                 <label className="option-field option-field--file">
@@ -360,8 +385,8 @@ const OptionsPanel = ({
                                     <span className="option-field__hint">Utiliza PNG con fondo transparente para mejores resultados.</span>
                                 </label>
                                 <div className="option-field option-field--range">
-                                    <div className="option-field__label">Rotación de imagen del robot</div>
-                                    <span className="option-field__hint">Ajusta la orientación de la imagen del robot personalizada.</span>
+                                    <div className="option-field__label">Ajuste visual de imagen personalizada</div>
+                                    <span className="option-field__hint">Solo corrige la imagen subida; no cambia la dirección real ni la ruta.</span>
                                     <div className="option-field__controls">
                                         <input
                                             type="range"
@@ -418,8 +443,110 @@ const OptionsPanel = ({
 
                     <section className="option-section">
                         <header className="option-section__header">
+                            <h4 className="option-section__title">Reproducción</h4>
+                            <p className="option-section__subtitle">
+                                Controla la inspección de la ruta: pausa al llegar a cada punto y conserva la pose final al terminar.
+                            </p>
+                        </header>
+                        <div className="option-card">
+                            <div className="option-card__grid">
+                                <div className="option-field">
+                                    <span className="option-field__label">Pausa automática en cada punto</span>
+                                    <button
+                                        type="button"
+                                        className="option-chip-button"
+                                        onClick={() => setAutoPauseAtWaypoints?.((v) => !v)}
+                                        aria-pressed={autoPauseAtWaypoints}
+                                        style={{
+                                            backgroundColor: autoPauseAtWaypoints ? "#06b6d4" : "#e2e8f0",
+                                            color: autoPauseAtWaypoints ? "#fff" : "#64748b",
+                                            fontWeight: 600,
+                                        }}
+                                    >
+                                        {autoPauseAtWaypoints ? "Activada" : "Desactivada"}
+                                    </button>
+                                    <span className="option-field__hint">
+                                        Al llegar a un waypoint la reproducción se pausa para revisar la pose.
+                                    </span>
+                                </div>
+                                <div className="option-field">
+                                    <span className="option-field__label">Pausa en el punto seleccionado</span>
+                                    <button
+                                        type="button"
+                                        className="option-chip-button"
+                                        onClick={() => onToggleSelectedWaypointPause?.()}
+                                        disabled={!hasSelectedWaypoint}
+                                        aria-pressed={selectedWaypointPauseOnArrival}
+                                        style={{
+                                            backgroundColor: !hasSelectedWaypoint
+                                                ? "#f1f5f9"
+                                                : selectedWaypointPauseOnArrival
+                                                    ? "#06b6d4"
+                                                    : "#e2e8f0",
+                                            color: !hasSelectedWaypoint
+                                                ? "#94a3b8"
+                                                : selectedWaypointPauseOnArrival
+                                                    ? "#fff"
+                                                    : "#64748b",
+                                            fontWeight: 600,
+                                            cursor: hasSelectedWaypoint ? "pointer" : "not-allowed",
+                                        }}
+                                    >
+                                        {!hasSelectedWaypoint
+                                            ? "Selecciona un punto"
+                                            : selectedWaypointPauseOnArrival
+                                                ? "Pausa ON"
+                                                : "Pausa OFF"}
+                                    </button>
+                                    <span className="option-field__hint">
+                                        Solo este waypoint pausará al llegar (además de la opción global).
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section className="option-section">
+                        <header className="option-section__header">
+                            <h4 className="option-section__title">Interfaz</h4>
+                            <p className="option-section__subtitle">Personaliza el tamaño de la letra y otros aspectos visuales de la interfaz.</p>
+                        </header>
+                        <div className="option-card">
+                            <div className="option-field">
+                                <span className="option-field__label">Tamaño de letra</span>
+                                <div className="option-field__controls option-field__controls--single" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                    {[
+                                        { value: 0.9, label: 'Pequeño' },
+                                        { value: 1, label: 'Normal' },
+                                        { value: 1.15, label: 'Grande' },
+                                        { value: 1.3, label: 'Muy grande' }
+                                    ].map(({ value, label }) => (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            className="option-chip-button"
+                                            onClick={() => onFontScaleChange?.(value)}
+                                            style={{
+                                                backgroundColor: fontScale === value ? '#6366f1' : '#e2e8f0',
+                                                color: fontScale === value ? '#fff' : '#64748b',
+                                                fontWeight: 600,
+                                                flex: '1 1 auto',
+                                                minWidth: '80px'
+                                            }}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <span className="option-field__hint">Ajusta el tamaño del texto en toda la aplicación para mejorar la legibilidad.</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section className="option-section">
+                        <header className="option-section__header">
                             <h4 className="option-section__title">Posición inicial</h4>
-                            <p className="option-section__subtitle">Ajusta la ubicación inicial del robot en el plano.</p>
+                            <p className="option-section__subtitle">Ajusta la ubicación y la orientación real usada para dibujar, planificar y reproducir la ruta.</p>
                         </header>
                         <div className="option-card">
                             <div className="option-card__grid option-card__grid--three">
@@ -429,7 +556,10 @@ const OptionsPanel = ({
                                         type="number"
                                         className="option-field__control"
                                         value={Math.round(initialPose.x)}
+                                        onFocus={() => beginTransaction('edit-pose')}
                                         onChange={e => setInitialPose(p => ({ ...p, x: Number(e.target.value) }))}
+                                        onBlur={() => commitTransaction()}
+                                        onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}
                                     />
                                 </label>
                                 <label className="option-field">
@@ -438,22 +568,52 @@ const OptionsPanel = ({
                                         type="number"
                                         className="option-field__control"
                                         value={Math.round(initialPose.y)}
+                                        onFocus={() => beginTransaction('edit-pose')}
                                         onChange={e => setInitialPose(p => ({ ...p, y: Number(e.target.value) }))}
+                                        onBlur={() => commitTransaction()}
+                                        onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}
                                     />
                                 </label>
-                                <label className="option-field">
-                                    <span className="option-field__label">Ángulo (°)</span>
+                                <div className="option-field">
+                                    <label className="option-field__label" htmlFor="initial-heading-options">Orientación real (°)</label>
                                     <input
+                                        id="initial-heading-options"
                                         type="number"
                                         className="option-field__control"
                                         value={Math.round(initialPose.theta * RAD2DEG)}
+                                        onFocus={() => beginTransaction('edit-pose')}
                                         onChange={e => setInitialPose(p => ({ ...p, theta: Number(e.target.value) * DEG2RAD }))}
+                                        onBlur={() => commitTransaction()}
+                                        onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}
                                     />
-                                </label>
+                                    <div className="robot-heading-presets" aria-label="Orientaciones rápidas">
+                                        {[0, 90, 180, 270].map(angle => (
+                                            <button
+                                                key={angle}
+                                                type="button"
+                                                className={`robot-heading-preset${Math.round(initialPose.theta * RAD2DEG) === angle ? ' robot-heading-preset--active' : ''}`}
+                                                onClick={() => setInitialPose(p => ({ ...p, theta: angle * DEG2RAD }))}
+                                            >
+                                                {angle}°
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <span className="option-field__hint">0° derecha · 90° abajo · 180° izquierda · 270° arriba</span>
+                                </div>
                             </div>
                         </div>
                     </section>
                 </div>
+                <footer className="options-drawer__credits">
+                    <span>WRO Planner · Creado por </span>
+                    <a
+                        href="https://github.com/xhuderlanz"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        xhuderlanz
+                    </a>
+                </footer>
             </div>
         </div>
     );

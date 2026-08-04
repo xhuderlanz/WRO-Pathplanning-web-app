@@ -47,6 +47,58 @@ export const getPoseAfterActions = (startPose, actions, unitToPx) => {
     return pose;
 };
 
+/**
+ * Apply one playback action atomically (rotate degrees or move units).
+ * @param {{x:number,y:number,theta:number}} pose
+ * @param {{type:string,angle?:number,distance?:number}} action
+ * @param {(u:number)=>number} unitToPx
+ */
+export const applySingleAction = (pose, action, unitToPx) => {
+    if (!action) return { ...pose };
+    if (action.type === 'rotate') {
+        return {
+            ...pose,
+            theta: normalizeAngle(pose.theta + (action.angle || 0) * DEG2RAD),
+        };
+    }
+    const delta = unitToPx(action.distance || 0);
+    return {
+        x: pose.x + Math.cos(pose.theta) * delta,
+        y: pose.y + Math.sin(pose.theta) * delta,
+        theta: pose.theta,
+    };
+};
+
+/**
+ * Pose after actions[0..index) fully, then optional partial of actions[index].
+ */
+export const computePoseAtActionIndex = (actions, startPose, actionIndex, partialT = 0, unitToPx = (u) => u) => {
+    let pose = { ...startPose };
+    const n = actions?.length || 0;
+    const idx = Math.max(0, Math.min(actionIndex, n));
+    for (let i = 0; i < idx; i++) {
+        pose = applySingleAction(pose, actions[i], unitToPx);
+    }
+    if (idx < n && partialT > 0) {
+        const a = actions[idx];
+        const t = Math.max(0, Math.min(1, partialT));
+        if (a.type === 'rotate') {
+            pose = {
+                ...pose,
+                theta: normalizeAngle(pose.theta + (a.angle || 0) * DEG2RAD * t),
+            };
+        } else {
+            const delta = unitToPx(a.distance || 0) * t;
+            pose = {
+                x: pose.x + Math.cos(pose.theta) * delta,
+                y: pose.y + Math.sin(pose.theta) * delta,
+                theta: pose.theta,
+            };
+        }
+    }
+    return pose;
+};
+
 export const getLastPoseOfSection = (section, sections, initialPose, unitToPx) => {
     if (!section) return { ...initialPose };
     // We need to compute pose up to this section first
