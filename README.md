@@ -1,8 +1,8 @@
-# WRO App – Planificador de misiones y rutas para robots
+# WRO App – Mission and route planner for robots
 
-Creado por [@xhuderlanz](https://github.com/xhuderlanz)
+Created by [@xhuderlanz](https://github.com/xhuderlanz)
 
-Aplicación web/escritorio para diseñar y simular rutas de robots sobre tapetes oficiales de la **World Robot Olympiad (WRO)**. Permite dibujar la ruta en un lienzo, obtener automáticamente las instrucciones (giros y avances) y exportar/importar misiones en JSON con coordenadas en milímetros.
+Web/desktop application to design and simulate robot routes on the official **World Robot Olympiad (WRO)** mats. It lets you draw the route on a canvas, automatically get the instructions (turns and moves), and export/import missions as JSON with coordinates in millimeters.
 
 ![React](https://img.shields.io/badge/React-19-61dafb?logo=react)
 ![Vite](https://img.shields.io/badge/Vite-7-646cff?logo=vite)
@@ -11,42 +11,42 @@ Aplicación web/escritorio para diseñar y simular rutas de robots sobre tapetes
 
 ---
 
-## Características
+## Features
 
-- **Tapetes oficiales WRO 2025/2026:** Junior, Elementary, RoboSports Double Tennis y tapete personalizado (imagen de fondo).
-- **Edición visual de la ruta:** Waypoints en un canvas con arrastre, reversa por tramo y referencia centro/punta del robot.
-- **Deshacer / Rehacer:** Historial de ruta y pose inicial (botones y atajos `Ctrl+Z` / `Ctrl+Y`), con gestos continuos agrupados en un solo paso.
-- **Cálculo automático de instrucciones:** Giros (grados) y avances (cm o mm) listos para trasladar al código del robot.
-- **Simulación (playback):** Reproducción de la misión completa o por sección, en sentido normal o inverso. Conserva la pose final, permite paso a paso por punto, scrubber de inspección y pausa automática configurable.
-- **Obstáculos y colisiones:** Rectángulos con posición, tamaño y rotación; detección opcional de colisión con la ruta (margen configurable).
-- **Marcadores de misión:** Objetivos y zonas con formas y etiquetas.
-- **Exportación e importación:** Misión completa, obstáculos y marcadores en JSON con `coordSystem: "mm"` y tapete 2362×1143 mm para integración con otras herramientas.
+- **Official WRO 2025/2026 mats:** Junior, Elementary, RoboSports Double Tennis and a custom mat (background image).
+- **Visual route editing:** Waypoints on a canvas with dragging, per-segment reverse and robot center/tip reference.
+- **Undo / Redo:** Route and initial pose history (buttons and `Ctrl+Z` / `Ctrl+Y` shortcuts), with continuous gestures grouped into a single step.
+- **Automatic instruction calculation:** Turns (degrees) and moves (cm or mm) ready to transfer to the robot code.
+- **Simulation (playback):** Playback of the full mission or by section, in forward or reverse direction. Keeps the final pose, allows step-by-step playback by point, an inspection scrubber and a configurable auto-pause.
+- **Obstacles and collisions:** Rectangles with position, size and rotation; optional collision detection with the route (configurable margin).
+- **Mission markers:** Targets and zones with shapes and labels.
+- **Export and import:** Full mission, obstacles and markers in JSON with `coordSystem: "mm"` and a 2362×1143 mm mat for integration with other tools.
 
-La aplicación es **frontend-only**: no requiere servidor ni base de datos; todo se ejecuta en el navegador (o en la app de escritorio) y la persistencia se hace mediante archivos JSON y `localStorage`.
-
----
-
-## Para usuarios finales (sin Node / sin npm)
-
-### Cómo abrir
-
-1. Descarga el instalador `WRO-Planner-Setup-1.0.5.exe` (te lo comparte quien genera la app).
-2. Haz **doble clic** en el instalador.
-3. Si Windows SmartScreen muestra una advertencia (“Windows protegió tu PC”), pulsa **Más información** → **Ejecutar de todas formas**. Esto es normal en instaladores sin firma digital de pago.
-4. Al terminar la instalación, abre **WRO Planner** desde el acceso directo del escritorio o el menú Inicio.
-
-No necesitas internet, Node.js ni npm. La app funciona completamente offline (tapetes, dibujo, export/import y `localStorage`).
-
-### Requisitos
-
-- Windows 10 o 11 (64 bits)
-- Navegador Chromium incluido en la app (no hace falta Chrome instalado)
+The application is **frontend-only**: it requires no server or database; everything runs in the browser (or in the desktop app) and persistence is handled through JSON files and `localStorage`.
 
 ---
 
-## Cómo publicar / compartir (quién genera el instalador)
+## For end users (no Node / no npm)
 
-En **tu** PC de desarrollo (sí necesita Node/npm):
+### How to open
+
+1. Download the installer `WRO-Planner-Setup-1.0.5.exe` (shared with you by whoever builds the app).
+2. **Double-click** the installer.
+3. If Windows SmartScreen shows a warning ("Windows protected your PC"), click **More info** → **Run anyway**. This is normal for installers without a paid digital signature.
+4. When the installation finishes, open **WRO Planner** from the desktop shortcut or the Start menu.
+
+You don't need internet, Node.js or npm. The app works completely offline (mats, drawing, export/import and `localStorage`).
+
+### Requirements
+
+- Windows 10 or 11 (64-bit)
+- Chromium browser included in the app (Chrome does not need to be installed)
+
+---
+
+## How to publish / share (for whoever builds the installer)
+
+On **your** development PC (this one does need Node/npm):
 
 ```bash
 cd build_app
@@ -54,28 +54,28 @@ npm install
 npm run package:windows
 ```
 
-Eso genera el build de producción y el instalador en:
+This generates the production build and the installer at:
 
 ```
 build_app/release/WRO-Planner-Setup-1.0.5.exe
 ```
 
-> **Nota:** el empaquetado temporal se hace en `%TEMP%` para evitar bloqueos de OneDrive y luego se copia el `.exe` a `build_app/release/`.
+> **Note:** temporary packaging is done in `%TEMP%` to avoid OneDrive locks, and then the `.exe` is copied to `build_app/release/`.
 
-**Qué compartes:** solo ese `.exe` (USB, OneDrive, correo, etc.).
+**What you share:** only that `.exe` (USB, OneDrive, email, etc.).
 
-**Qué recibe la otra persona:** el instalador; lo abre con doble clic y ya.
+**What the other person receives:** the installer; they open it with a double-click and that's it.
 
-| Rol | Qué hace | Herramientas |
+| Role | What they do | Tools |
 |-----|----------|--------------|
-| Tú (desarrollador) | `npm run package:windows` una vez por versión | Node + npm |
-| Usuario final | Doble clic en el `.exe` | Ninguna |
+| You (developer) | `npm run package:windows` once per version | Node + npm |
+| End user | Double-click the `.exe` | None |
 
 ---
 
-## Desarrollo local (sin cambios)
+## Local development (unchanged)
 
-Sigue funcionando igual que antes:
+It still works the same as before:
 
 ```bash
 cd build_app
@@ -83,73 +83,73 @@ npm install
 npm run dev
 ```
 
-Abre en el navegador la URL que muestre Vite (normalmente `http://localhost:5173`).
+Open in the browser the URL that Vite shows (usually `http://localhost:5173`).
 
-### Otros comandos
+### Other commands
 
-| Comando | Descripción |
+| Command | Description |
 |---------|-------------|
-| `npm run build` | Build de producción (carpeta `dist/`) |
-| `npm run preview` | Vista previa del build en el navegador |
-| `npm run package:windows` | Build + instalador Windows (NSIS) |
-| `npm run lint` | Ejecutar ESLint |
+| `npm run build` | Production build (`dist/` folder) |
+| `npm run preview` | Preview the build in the browser |
+| `npm run package:windows` | Build + Windows installer (NSIS) |
+| `npm run lint` | Run ESLint |
 
 ---
 
-## Estructura del proyecto
+## Project structure
 
 ```
 build_app/
-├── electron/                  # Shell de escritorio (Electron)
-│   ├── main.cjs               # Proceso principal
+├── electron/                  # Desktop shell (Electron)
+│   ├── main.cjs               # Main process
 │   └── preload.cjs
 ├── src/
-│   ├── wro-planner/           # Planificador WRO
-│   │   ├── WROPlaybackPlanner.jsx   # Componente principal y estado
-│   │   ├── CanvasBoard.jsx          # Lienzo (tapete, ruta, robot)
-│   │   ├── TopBar.jsx               # Barra superior y controles
-│   │   ├── SectionsPanel.jsx        # Lista de secciones
-│   │   ├── WaypointsPanel.jsx       # Waypoints e instrucciones
-│   │   ├── OptionsPanel.jsx         # Configuración (campo, robot, grid, etc.)
-│   │   └── domain/                  # Lógica sin dependencias de React
+│   ├── wro-planner/           # WRO planner
+│   │   ├── WROPlaybackPlanner.jsx   # Main component and state
+│   │   ├── CanvasBoard.jsx          # Canvas (mat, route, robot)
+│   │   ├── TopBar.jsx               # Top bar and controls
+│   │   ├── SectionsPanel.jsx        # Sections list
+│   │   ├── WaypointsPanel.jsx       # Waypoints and instructions
+│   │   ├── OptionsPanel.jsx         # Settings (field, robot, grid, etc.)
+│   │   └── domain/                  # Logic with no React dependencies
 │   ├── App.jsx
 │   └── main.jsx
-├── DOCUMENTACION_TECNICA.md   # Arquitectura y diseño
-├── EXPORT_IMPORT_FORMAT.md    # Formato JSON para integración
+├── DOCUMENTACION_TECNICA.md   # Architecture and design
+├── EXPORT_IMPORT_FORMAT.md    # JSON format for integration
 └── package.json
 ```
 
 ---
 
-## Documentación
+## Documentation
 
-- **[DOCUMENTACION_TECNICA.md](build_app/DOCUMENTACION_TECNICA.md)** – Arquitectura, componentes, flujos y algoritmos.
-- **[EXPORT_IMPORT_FORMAT.md](build_app/EXPORT_IMPORT_FORMAT.md)** – Formato de exportación/importación (misiones, obstáculos y marcadores) en mm para integración externa.
-
----
-
-## Tecnologías
-
-- **React 19** – Interfaz y estado
-- **Vite (rolldown-vite)** – Build y dev server
-- **Tailwind CSS 4** – Estilos
-- **Electron** – Empaquetado de escritorio Windows (opcional; el flujo web con `npm run dev` se mantiene)
-- **JavaScript (ES modules) + JSX** – Sin TypeScript
+- **[DOCUMENTACION_TECNICA.md](build_app/DOCUMENTACION_TECNICA.md)** – Architecture, components, flows and algorithms.
+- **[EXPORT_IMPORT_FORMAT.md](build_app/EXPORT_IMPORT_FORMAT.md)** – Export/import format (missions, obstacles and markers) in mm for external integration.
 
 ---
 
-## Créditos
+## Technologies
 
-Creado por [@xhuderlanz](https://github.com/xhuderlanz) · [Repositorio](https://github.com/xhuderlanz/WRO-APP-VERSION-2)
-
----
-
-## Licencia
-
-[Indica aquí tu licencia, por ejemplo: MIT, GPL, o "Uso educativo".]
+- **React 19** – UI and state
+- **Vite (rolldown-vite)** – Build and dev server
+- **Tailwind CSS 4** – Styling
+- **Electron** – Windows desktop packaging (optional; the web flow with `npm run dev` is kept)
+- **JavaScript (ES modules) + JSX** – No TypeScript
 
 ---
 
-## Contribuciones
+## Credits
 
-Las contribuciones son bienvenidas. Abre un *issue* o un *pull request* si quieres proponer mejoras o correcciones.
+Created by [@xhuderlanz](https://github.com/xhuderlanz) · [Repository](https://github.com/xhuderlanz/WRO-APP-VERSION-2)
+
+---
+
+## License
+
+[Specify your license here, for example: MIT, GPL, or "Educational use".]
+
+---
+
+## Contributing
+
+Contributions are welcome. Open an *issue* or a *pull request* if you want to suggest improvements or fixes.
